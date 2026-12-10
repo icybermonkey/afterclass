@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import config
 from .steps import speakers
+from .ui import AfterclassError
 
 LIBRARY = "voices.json"
 DEFAULT_NAME = re.compile(r"^(lecturer|speaker [a-z])$", re.I)  # the build's own labels are not names
@@ -70,23 +71,27 @@ def learn(folder, notes):
     lib = {k: v for k, v in lib.items() if v.get("lessons")}
     done = []
     if names:
-        voices = speakers.load_voices(folder)
+        try:
+            voices = speakers.load_voices(folder)
+        except AfterclassError:  # built before fingerprints: the names are still remembered, just without a voice
+            voices = {}
         lesson = json.loads((folder / "data" / "lesson.json").read_text(encoding="utf-8"))
         per = {}  # speaker id -> ([fingerprints], seconds)
         for c in lesson["cards"]:
             for s in c["segments"]:
                 sid = speakers.resolve(s.get("speaker"), s["start"], corr)
                 e = voices.get(speakers.key(s["start"]))
-                if sid in names and e is not None:
+                if sid in names:
                     embs, secs = per.setdefault(sid, ([], [0.0]))
-                    embs.append(e)
+                    if e is not None:
+                        embs.append(e)
                     secs[0] += s["end"] - s["start"]
         for sid, (embs, secs) in per.items():
             if secs[0] < speakers.KNOWN_MIN_SECONDS:
                 continue
             name = _find(lib, names[sid])
-            lib.setdefault(name, {"lessons": {}})["lessons"][str(folder)] = {
-                "emb": [round(float(x), 5) for x in _unit(np.mean(embs, axis=0))], "seconds": round(secs[0], 1)}
+            emb = [round(float(x), 5) for x in _unit(np.mean(embs, axis=0))] if embs else None
+            lib.setdefault(name, {"lessons": {}})["lessons"][str(folder)] = {"emb": emb, "seconds": round(secs[0], 1)}
             done.append(name)
     _save(lib)
     return done
@@ -101,7 +106,8 @@ def _voices(exclude=None):
     for name, person in _load().items():
         ls = [x for f, x in person.get("lessons", {}).items() if f != exclude]
         if ls:
-            out[name] = _unit(np.sum([np.asarray(x["emb"]) * x["seconds"] for x in ls], axis=0))
+            vs = [x for x in ls if x.get("emb")]
+            out[name] = _unit(np.sum([np.asarray(x["emb"]) * x["seconds"] for x in vs], axis=0)) if vs else None
     return out
 
 
@@ -111,11 +117,14 @@ def ranked(embeddings, exclude=None):
     import numpy as np
 
     people = _voices(exclude)
-    if not people or not embeddings:
-        return [{"name": n, "sim": None, "likely": False} for n in sorted(people, key=str.casefold)]
+    heard = {n: p for n, p in people.items() if p is not None}  # names learned without a voice come last
+    unheard = sorted((n for n, p in people.items() if p is None), key=str.casefold)
+    if not heard or not embeddings:
+        return [{"name": n, "sim": None, "likely": False} for n in sorted(heard, key=str.casefold) + unheard]
     v = _unit(np.mean(embeddings, axis=0))
-    sims = sorted(((float(v @ p), n) for n, p in people.items()), reverse=True)
-    return [{"name": n, "sim": round(s, 2), "likely": s >= speakers.KNOWN_SIM} for s, n in sims]
+    sims = sorted(((float(v @ p), n) for n, p in heard.items()), reverse=True)
+    return [{"name": n, "sim": round(s, 2), "likely": s >= speakers.KNOWN_SIM} for s, n in sims] + [
+        {"name": n, "sim": None, "likely": False} for n in unheard]
 
 
 def recognize(segments, labels, embeddings, exclude=None):
@@ -123,7 +132,7 @@ def recognize(segments, labels, embeddings, exclude=None):
     `exclude` is the lesson's own folder: its entries don't count as evidence for itself."""
     import numpy as np
 
-    people = _voices(exclude)
+    people = {n: p for n, p in _voices(exclude).items() if p is not None}
     if not people:
         return {}
     per = {}
