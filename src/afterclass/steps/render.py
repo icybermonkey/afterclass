@@ -27,13 +27,20 @@ def page_html(lesson_json, title, folder):
     from . import study
 
     study_data = {"cards": study.cards_for(folder), "quiz": study.quiz_for(folder), "progress": study.load_progress(folder)}
-    return (template
+    return (with_study_js(template)
             .replace("__TITLE__", html.escape(title))
             .replace("/*LESSON_DATA*/", _safe(lesson_json))
             .replace("/*NOTES_DATA*/", _safe(notes))
             .replace("/*ASK_DATA*/", _safe(json.dumps(ask_config(folder), ensure_ascii=False)))
             .replace("/*STUDY_DATA*/", _safe(json.dumps(study_data, ensure_ascii=False)))
             .replace("__ICON__", icon_uri()))
+
+
+def with_study_js(template):
+    """The study logic both the lesson pages and the course page use (web/study.js), inlined: pages stay single
+    files that work from Finder. First, so no data placeholder inside it gets filled."""
+    js = files("afterclass").joinpath("web/study.js").read_text(encoding="utf-8")
+    return template.replace("/*STUDY_JS*/", js.replace("</", "<\\/"))
 
 
 def render(lesson, out_path):

@@ -1,15 +1,19 @@
-import re
 import json
+import re
+import shutil
+import subprocess
 import threading
+import urllib.error
 import urllib.request
+from importlib.resources import files
 
 import pytest
+from test_server_ask import call, lesson_dict
 
 from afterclass import course, server
 from afterclass.ai.base import Provider, Usage
-from afterclass.steps import study
-
-from test_server_ask import call, lesson_dict
+from afterclass.steps import render, study
+from afterclass.ui import AfterclassError
 
 
 def make_lesson(folder, title, glossary=(), notes=None, text=None):
@@ -96,7 +100,7 @@ def test_study_cards_are_cached_with_times(course_dir):
     c = course.Course(course_dir)
     ids = [x["id"] for x in c.cards()]
     assert len(ids) == 5 and len(set(ids)) == 5 and c.payload()["lessons"][0]["study"] == 5
-    with pytest.raises(Exception):
+    with pytest.raises(AfterclassError):  # fewer than 3 usable cards
         study.run(folder, Fake({"cards": []}), "m")
 
 
@@ -170,7 +174,7 @@ def test_lesson_servers_belong_to_the_course(course_dir, monkeypatch):
     assert len(app.lesson_servers) == 1
     server.stop(httpd)
     assert app.lesson_servers == {}
-    with pytest.raises(Exception):
+    with pytest.raises(OSError):  # stopped with the course (URLError and timeouts are OSErrors)
         urllib.request.urlopen(lesson_base + "/index.html", timeout=1)
 
 
@@ -279,8 +283,7 @@ def test_quiz_formats(course_dir):
     assert [x["format"] for x in quiz].count("multi") == 3
     k = [x for x in quiz if x["format"] == "kprim"]
     assert len(k) == 3 and k[0]["answers"] == [] and [x["options"][x["answers"][0]] for x in k[1:]] == ["s1d", "s2d"]
-    import pytest
-    with pytest.raises(Exception):
+    with pytest.raises(AfterclassError):
         study.run(folder, Fake({"questions": kprim}), "m", "quiz", "nope")
 
 
@@ -292,7 +295,7 @@ def test_old_quiz_files_still_read(course_dir):
 
 
 def _long_lesson():
-    seg = lambda t, text: {"start": t, "end": t + 5, "text": text}  # noqa: E731
+    seg = lambda t, text: {"start": t, "end": t + 5, "text": text}
     return {"cards": [
         {"id": 0, "kind": "slide", "start": 0, "text": "Agenda", "segments": [seg(5, "Welcome to the lecture today.")]},
         {"id": 1, "kind": "slide", "start": 60, "text": "Three lines of defense\nAudit\nRisk",
@@ -340,3 +343,114 @@ def test_course_serves_slide_images(course_dir):
             assert call(base + bad)[0] == 404, bad
     finally:
         server.stop(httpd)
+
+
+def test_progress_from_two_pages_is_merged(course_dir):
+    folder = course_dir / "Module 2.afterclass"
+    study.run(folder, Fake(quiz_reply()), "m", "quiz")
+    a, b = [x["id"] for x in study.quiz_for(folder)][:2]
+    study.save_progress(folder, {a: {"box": 3, "due": 5, "n": 4}})  # the lesson page
+    # the course page, opened before that, saves its older copy of a and new work on b: both survive
+    saved = study.save_progress(folder, {a: {"box": 1, "due": 1, "n": 1}, b: {"box": 1, "due": 2, "n": 1}})
+    assert saved[a]["n"] == 4 and saved[b]["n"] == 1
+    # a tie: the newer one wins; a reset forgets on purpose
+    assert study.save_progress(folder, {a: {"box": 0, "due": 9, "n": 4}})[a]["box"] == 0
+    assert study.save_progress(folder, {}, forget=[a]) == {b: saved[b]}
+    assert study.progress_body({"progress": {b: saved[b]}, "forget": [a]}) == ({b: saved[b]}, [a])
+    assert study.progress_body({b: saved[b]}) == ({b: saved[b]}, [])  # pages built before: just the map
+
+
+def test_course_progress_merges_and_forgets(course_dir):
+    folder = course_dir / "Module 2.afterclass"
+    study.run(folder, Fake(quiz_reply()), "m", "quiz")
+    a = study.quiz_for(folder)[0]["id"]
+    study.save_progress(folder, {a: {"box": 2, "due": 5, "n": 3}})
+    c = course.Course(course_dir)
+    assert c.save_progress({a: {"box": 0, "due": 0, "n": 1}})[a]["n"] == 3
+    assert c.save_progress({}, forget=[a]) == {} and study.load_progress(folder) == {}
+
+
+class Named(Fake):
+    def __init__(self, name, default="def"):
+        super().__init__({})
+        self.name, self.default_model = name, default
+
+
+def test_model_settings_only_reach_their_provider(monkeypatch):
+    from afterclass.ai import registry
+
+    made = {n: Named(n) for n in ("claude-code", "claude", "local")}
+    made["local"].pick_model = lambda m: "loaded:" + m
+    monkeypatch.setattr(registry, "pick", lambda name: made[name if name in made else "local"])
+    cfg = {"study_provider": "claude-code", "study_model": "sonnet", "quiz_model": "opus", "ai_provider": "auto", "ai_model": ""}
+    assert study.choose(cfg, "quiz")[1] == "opus" and study.choose(cfg, "cards")[1] == "sonnet"
+    assert study.choose(cfg, "quiz", "claude")[1] == "def"  # --ai claude: no Claude Code alias for the API
+    assert study.choose(cfg, "quiz", "claude", "claude-x")[1] == "claude-x"  # --ai-model is used as given
+    assert study.choose({**cfg, "study_provider": "local"}, "quiz")[1] == "loaded:def"  # never "opus" for LM Studio
+    assert study.choose({**cfg, "study_provider": "claude", "quiz_model": "claude-opus-5-5"}, "quiz")[1] == "claude-opus-5-5"
+    assert study.choose({**cfg, "study_provider": ""}, "quiz")[0].name == "local"  # "": the general AI setting
+
+
+def test_rewriting_keeps_the_previous_set(course_dir):
+    folder = course_dir / "Module 2.afterclass"
+    study.run(folder, Fake(quiz_reply()), "m", "quiz")
+    first = (folder / "data" / "quiz.json").read_text()
+    assert not (folder / "data" / "quiz.prev.json").exists()
+    study.run(folder, Fake(quiz_reply()), "m", "quiz")
+    assert (folder / "data" / "quiz.prev.json").read_text() == first
+
+
+node = pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+
+
+def _scripts(html):
+    """The page's own scripts as one program (data scripts have a type), so a name declared twice fails too."""
+    return "\n;\n".join(re.findall(r"<script>(.*?)</script>", html, re.S))
+
+
+@node
+def test_pages_parse(course_dir, tmp_path):
+    folder = course_dir / "Module 2.afterclass"
+    study.run(folder, Fake(quiz_reply()), "m", "quiz")
+    pages = {"course": course.Course(course_dir).page(),
+             "lesson": render.page_html((folder / "data" / "lesson.json").read_text(), "Two", folder)}
+    for name, html in pages.items():
+        assert "/*STUDY_JS*/" not in html and "const Study" in html
+        js = tmp_path / f"{name}.js"
+        js.write_text(_scripts(html))
+        r = subprocess.run(["node", "--check", str(js)], capture_output=True, text=True, check=False)
+        assert r.returncode == 0, f"{name}: {r.stderr}"
+
+
+@node
+def test_shared_study_logic(tmp_path):
+    test = tmp_path / "t.js"
+    test.write_text(f"""const S = require({json.dumps(str(files("afterclass").joinpath("web/study.js")))});
+const assert = require("assert");
+const items = [{{id: "a"}}, {{id: "b"}}, {{id: "c"}}];
+const progress = {{b: {{box: 1, due: 0, n: 1}}}}, round = [];
+assert.deepStrictEqual(S.queue(items, progress, 10).map(c => c.id), ["b", "a", "c"]);  // due first, then new
+S.grade(progress, round, items[0], true, 0);
+assert.deepStrictEqual(progress.a, {{box: 1, due: 86400000 - 3600000, n: 1}});
+S.grade(progress, round, items[1], false, 0);
+assert.strictEqual(progress.b.box, 0); assert.strictEqual(round[0].id, "b");  // missed: again in this round
+assert.deepStrictEqual(S.counts(items, progress, 1), {{due: 1, fresh: 1, known: 0, all: 3}});
+assert.deepStrictEqual(S.merge({{a: {{n: 3, box: 3}}}}, {{a: {{n: 1, box: 0}}, b: {{n: 1}}}}), {{a: {{n: 3, box: 3}}, b: {{n: 1}}}});
+const q = (format, answers) => ({{format, answers, options: ["w", "x", "y", "z"], q: "Q?"}});
+let a = S.blank();  // one correct: a click answers
+assert.strictEqual(S.pick(q("single", [2]), a, 2), true); assert.ok(S.right(q("single", [2]), a));
+a = S.blank();  // one or more: pick, then check; all of them or it is wrong
+S.pick(q("multi", [0, 3]), a, 0); assert.ok(S.ready(q("multi", [0, 3]), a)); assert.ok(!S.right(q("multi", [0, 3]), a));
+S.pick(q("multi", [0, 3]), a, 3); assert.ok(S.right(q("multi", [0, 3]), a));
+a = S.blank();  // true/false: every statement must be marked
+const k = q("kprim", [1]);
+[false, true, false].forEach((v, i) => S.setTF(a, i, v)); assert.ok(!S.ready(k, a));
+S.setTF(a, 3, false); assert.ok(S.ready(k, a) && S.right(k, a));
+a.checked = true; assert.ok(S.html(k, a).includes("✔ Right"));
+assert.strictEqual(S.solution(q("multi", [1])), "A) w\\nB) x ✔\\nC) y\\nD) z");
+assert.strictEqual(S.anki({{q: "Q", a: "A\\tB"}}), "Q\\tA B");
+assert.ok(!S.plainKey({{target: {{closest: () => ({{}})}}}}) && S.plainKey({{target: null}}));
+console.log("ok");
+""")
+    r = subprocess.run(["node", str(test)], capture_output=True, text=True, check=False)
+    assert r.returncode == 0 and "ok" in r.stdout, r.stderr

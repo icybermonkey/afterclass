@@ -345,17 +345,14 @@ def study_main(argv):
     from .steps import render, study
 
     cfg = config.load()
-    own = a.ai in (None, "default") and cfg["study_provider"]  # the study setting, unless --ai says otherwise
-    provider = registry.pick(cfg["study_provider"] if own else a.ai if a.ai != "default" else cfg["ai_provider"])
-    ok, why = provider.available()
-    if not ok:
-        raise AfterclassError(why)
-    def model_for(kind):  # --ai-model, else the setting for flash cards or for questions
-        m = a.ai_model or ((cfg["quiz_model"] if kind == "quiz" else cfg["study_model"]) if own else cfg["ai_model"])
-        m = m or provider.default_model
-        return provider.pick_model(m) if provider.name == "local" else m
-
+    ai = None if a.ai in (None, "default") else a.ai  # --ai PROVIDER, else the study settings
     kinds = [k for k, on in (("cards", a.cards or not a.quiz), ("quiz", a.quiz)) if on]
+    chosen = {k: study.choose(cfg, k, ai, a.ai_model) for k in kinds}
+    provider = chosen[kinds[0]][0]
+
+    def model_for(kind):
+        return chosen[kind][1]
+
     label = {"cards": "study cards", "quiz": "multiple-choice questions"}
     jobs, courses = [], []  # (lesson folder, kind)
     for f in (x.expanduser().resolve() for x in a.folders):

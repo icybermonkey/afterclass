@@ -226,13 +226,14 @@ def test_recent_output_folders(tmp_path):
     for d in dirs:
         d.mkdir()
     gui._save_state(out_dir=str(dirs[0]))  # the single folder remembered before: still offered
-    assert [d["label"] for d in gui.recent_out_dirs()] == ["Physics"]
+    parent = tmp_path.name  # every chip shows the parent folder too (output folders are often all "AfterClass")
+    assert [d["label"] for d in gui.recent_out_dirs()] == [f"{parent}/Physics"]
     for d in dirs[1:] + [dirs[2]]:
         gui.remember_out_dir(d)
-    assert [d["label"] for d in gui.recent_out_dirs()] == ["Art", "Chemistry", "Latin", "Music", "Maths"]  # 5, most recent first
+    assert [d["label"] for d in gui.recent_out_dirs()] == [f"{parent}/{n}" for n in ("Art", "Chemistry", "Latin", "Music", "Maths")]  # 5, most recent first
     assert gui.Api().defaults()["out_dir"] == str(dirs[2])
     dirs[5].rmdir()  # gone: no longer offered
-    assert "Chemistry" not in [d["label"] for d in gui.recent_out_dirs()]
+    assert f"{parent}/Chemistry" not in [d["label"] for d in gui.recent_out_dirs()]
     twin = tmp_path / "2026" / "Art"
     twin.mkdir(parents=True)
     gui.remember_out_dir(twin)

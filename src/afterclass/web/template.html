@@ -510,6 +510,7 @@ body.no-left.no-right .layout { grid-template-columns: 0 0 minmax(0, 1fr) 0 0; }
 <script id="lesson-notes" type="application/json">/*NOTES_DATA*/</script>
 <script id="lesson-ask" type="application/json">/*ASK_DATA*/</script>
 <script id="lesson-study" type="application/json">/*STUDY_DATA*/</script>
+<script>/*STUDY_JS*/</script>
 <script>
 "use strict";
 const L = JSON.parse(document.getElementById("lesson-data").textContent);
@@ -1263,79 +1264,45 @@ const S_KIND = { cards: "cards", mc: "quiz" };
 const S_WHAT = { cards: ["cards", "Write study cards", "study cards"], mc: ["questions", "Write multiple-choice questions", "multiple-choice questions"] };
 let sMode = lsGet("afterclass:smode") === "mc" ? "mc" : "cards";
 let sStale = {}, sJobs = {};
-let sProgress = (() => { try { return { ...(STUDY.progress || {}), ...JSON.parse(lsGet(KEY + ":study") || "{}") }; } catch (e) { return STUDY.progress || {}; } })();
-const S_DAYS = [0, 1, 3, 7, 14, 30], S_DAY = 86400000;
+let sProgress = (() => { try { return Study.merge(JSON.parse(lsGet(KEY + ":study") || "{}"), STUDY.progress || {}); } catch (e) { return STUDY.progress || {}; } })();
 let sQueue = [], sCur = null, sShown = false, sRound = { right: 0, all: 0 }, sLoaded = false, sSaveTimer, sPoll;
-let sSel = new Set(), sTF = [null, null, null, null], sChecked = false;  // a multiple-choice answer being given
+let sAns = Study.blank();  // the multiple-choice answer being given
 let sFmt = lsGet("afterclass:qfmt") || "";  // the format of new questions ("": as in Settings)
-const S_FMT = { single: "exactly one correct", multi: "one or more correct", kprim: "true or false each" };
-const sFmtOf = c => c.format || "single";
-const sReset = () => { sSel = new Set(); sTF = [null, null, null, null]; sChecked = false; };
 function sSave() {
   lsSet(KEY + ":study", JSON.stringify(sProgress));
   if (!serverOK) return;
   clearTimeout(sSaveTimer);
-  sSaveTimer = setTimeout(() => api("PUT", "/api/study/progress", sProgress).catch(() => {}), 400);
+  sSaveTimer = setTimeout(async () => {
+    try {  // merged with what the course page saved meanwhile
+      const r = await api("PUT", "/api/study/progress", { progress: sProgress });
+      sProgress = Study.merge(sProgress, r.progress || {});
+      lsSet(KEY + ":study", JSON.stringify(sProgress));
+    } catch (e) {}
+  }, 400);
 }
 function sBuild() {
-  const now = Date.now(), items = S_ITEMS[sMode];
-  const due = items.filter(c => sProgress[c.id] && sProgress[c.id].due <= now).sort((a, b) => sProgress[a.id].due - sProgress[b.id].due);
-  sQueue = [...due, ...items.filter(c => !sProgress[c.id])];
-  sCur = sQueue.shift() || null; sShown = false; sReset(); sRound = { right: 0, all: 0 };
+  sQueue = Study.queue(S_ITEMS[sMode], sProgress);
+  sCur = sQueue.shift() || null; sShown = false; sAns = Study.blank(); sRound = { right: 0, all: 0 };
 }
-function sNext() { sCur = sQueue.shift() || null; sShown = false; sReset(); renderStudy(); }
-function sRecord(item, knew) {
-  const p = sProgress[item.id] || { box: 0, due: 0, n: 0 };
-  p.n++;
-  if (knew) { p.box = Math.min(p.box + 1, 5); p.due = Date.now() + S_DAYS[p.box] * S_DAY - 3600000; }
-  else { p.box = 0; p.due = Date.now(); sQueue.splice(Math.min(3, sQueue.length), 0, item); }  // again in a moment
-  sProgress[item.id] = p;
-  sSave();
-}
+function sNext() { sCur = sQueue.shift() || null; sShown = false; sAns = Study.blank(); renderStudy(); }
+function sRecord(item, knew) { Study.grade(sProgress, sQueue, item, knew); sSave(); }
 function sGrade(knew) { sRecord(sCur, knew); sNext(); }
-/* one correct: a click answers. several: pick them, then Check. true/false: mark each statement, then Check */
-const sReady = c => sFmtOf(c) === "kprim" ? sTF.every(v => v !== null) : sSel.size > 0;
-function sRight(c) {
-  const ans = new Set(c.answers);
-  if (sFmtOf(c) === "kprim") return sTF.every((v, k) => v === ans.has(k));
-  return sSel.size === ans.size && [...sSel].every(k => ans.has(k));
-}
 function sCheck() {
-  if (!sCur || sChecked || sMode !== "mc" || !sReady(sCur)) return;
-  sChecked = true;
-  const ok = sRight(sCur);
+  if (!sCur || sAns.checked || sMode !== "mc" || !Study.ready(sCur, sAns)) return;
+  sAns.checked = true;
+  const ok = Study.right(sCur, sAns);
   sRound.all++; if (ok) sRound.right++;
   sRecord(sCur, ok);
   renderStudy();
 }
 function sPick(k) {  // a click or key 1-4
-  if (!sCur || sChecked || sMode !== "mc") return;
-  const f = sFmtOf(sCur);
-  if (f === "single") { sSel = new Set([k]); return sCheck(); }
-  if (f === "multi") { if (sSel.has(k)) sSel.delete(k); else sSel.add(k); }
-  else sTF[k] = sTF[k] !== true;  // the key switches true / false
-  renderStudy();
-}
-function sOptsHtml(c) {
-  const f = sFmtOf(c), ans = new Set(c.answers), L4 = "ABCD", done = sChecked;
-  let h = f === "kprim"
-    ? `<div class="opts">${c.options.map((o, k) => `<div class="kp ${done ? (sTF[k] === ans.has(k) ? "right" : "wrong") : ""}"><span class="k">${k + 1}</span><span class="st">${esc(o)}</span>
-        ${done ? `<span class="sol">${ans.has(k) ? "true" : "false"}</span>` : ""}<span class="tfb"><button data-stf="${k}" data-v="1" aria-pressed="${sTF[k] === true}" ${done ? "disabled" : ""}>true</button><button data-stf="${k}" data-v="0" aria-pressed="${sTF[k] === false}" ${done ? "disabled" : ""}>false</button></span></div>`).join("")}</div>`
-    : `<div class="opts">${c.options.map((o, k) => `<button data-sopt="${k}" ${done ? "disabled" : ""} class="${done ? (ans.has(k) ? "right" : sSel.has(k) ? "wrong" : "") : sSel.has(k) ? "sel" : ""}"><span class="k">${f === "multi" ? (sSel.has(k) ? "☑" : "☐") + " " : ""}${L4[k]}</span><span>${esc(o)}</span></button>`).join("")}</div>`;
-  if (!done) return h;
-  const ok = sRight(c);
-  const right = f === "kprim" ? `${sTF.filter((v, k) => v === ans.has(k)).length} of 4 right`
-    : c.answers.length === 1 ? `${L4[c.answers[0]]} is right` : `right are ${c.answers.map(k => L4[k]).join(", ")}`;
-  return h + `<div class="verdict ${ok ? "ok" : "no"}">${ok ? "✔ Right" : "✘ Not quite: " + right}</div>${c.why ? `<div class="fa">${esc(c.why)}</div>` : ""}`;
-}
-function sSolution(c, sep) {
-  const ans = new Set(c.answers);
-  return c.options.map((o, k) => sFmtOf(c) === "kprim" ? `${k + 1}. ${o}: ${ans.has(k) ? "true" : "false"}` : `${"ABCD"[k]}) ${o}${ans.has(k) ? " ✔" : ""}`).join(sep);
+  if (!sCur || sAns.checked || sMode !== "mc") return;
+  if (Study.pick(sCur, sAns, k)) sCheck(); else renderStudy();
 }
 function sApply(r) {
   S_ITEMS.cards = r.cards || []; S_ITEMS.mc = r.quiz || [];
   sStale = r.stale || {}; sJobs = r.jobs || {};
-  sProgress = { ...sProgress, ...(r.progress || {}) };
+  sProgress = Study.merge(sProgress, r.progress || {});
 }
 async function openStudy() {
   if (!sLoaded && serverOK) {
@@ -1391,7 +1358,7 @@ function sRef(t) {
     <div class="sreft">${lines.map(s => `<p data-splay="${s.start}"><time>${fmt(s.start)}</time>${esc(s.text)}</p>`).join("") || `<p class="muted">No speech at this moment.</p>`}</div></div>`;
 }
 function renderStudy() {
-  const now = Date.now(), items = S_ITEMS[sMode], what = S_WHAT[sMode];
+  const items = S_ITEMS[sMode], what = S_WHAT[sMode];
   const job = sJobs[S_KIND[sMode]], running = job && job.state === "running";
   let h = `<div class="smode"><button data-smode="cards" aria-pressed="${sMode === "cards"}">Flash cards</button><button data-smode="mc" aria-pressed="${sMode === "mc"}">Multiple choice</button></div>`
     + (sMode === "mc" && serverOK ? ` <label class="sfmt">New questions: <select data-sfmt>${[["", "as in Settings"], ["multi", "mixed: one or more correct"], ["single", "exactly one correct"], ["kprim", "true/false per statement"]]
@@ -1405,23 +1372,20 @@ function renderStudy() {
     $("#tab-study").innerHTML = h;
     return;
   }
-  const due = items.filter(c => sProgress[c.id] && sProgress[c.id].due <= now).length;
-  const fresh = items.filter(c => !sProgress[c.id]).length;
-  const known = items.filter(c => sProgress[c.id] && sProgress[c.id].box >= 3).length;
-  h += `<div class="sstats"><span><b>${due}</b> due</span><span><b>${fresh}</b> new</span><span><b>${known}</b> known well</span>`
+  const n = Study.counts(items, sProgress);
+  h += `<div class="sstats"><span><b>${n.due}</b> due</span><span><b>${n.fresh}</b> new</span><span><b>${n.known}</b> known well</span>`
     + (sMode === "mc" && sRound.all ? `<span><b>${Math.round(100 * sRound.right / sRound.all)}%</b> right (${sRound.right}/${sRound.all})</span>` : "")
     + `<span><b>${items.length}</b> ${what[0]}</span></div>`;
   if (sCur) {
     const c = sCur, p = sProgress[c.id];
     const more = `<span class="muted" style="margin-left:auto; font-size:12px">${sQueue.length} more</span>`;
-    h += `<div class="fc"><div class="fk">${sMode === "mc" ? S_FMT[sFmtOf(c)] : esc(c.kind)}${c.src ? `<span class="srctag">${c.src === "slide" ? "📄 on the slides" : "🎙 said in the lecture"}</span>` : ""}<span class="boxes" title="how well you know it">${[1, 2, 3, 4, 5].map(b => `<i class="${p && p.box >= b ? "f" : ""}"></i>`).join("")}</span></div>
+    h += `<div class="fc"><div class="fk">${sMode === "mc" ? Study.FORMATS[Study.format(c)] : esc(c.kind)}${Study.sourceTag(c)}${Study.boxes(p)}</div>
       <div class="fq">${esc(c.q)}</div>`;
     if (sMode === "mc") {
-      const f = sFmtOf(c);
-      h += sOptsHtml(c) + (sChecked ? sRef(c.t) : "")
-        + `<div class="row">${sChecked ? `<button class="btn primary" data-snext>Next <kbd>Enter</kbd></button>`
-          : f === "single" ? `<span class="muted" style="font-size:12px">Pick an answer: <kbd>1</kbd>–<kbd>4</kbd></span>`
-          : `<button class="btn primary" data-scheck ${sReady(c) ? "" : "disabled"}>Check <kbd>Enter</kbd></button><span class="muted" style="font-size:12px">${f === "multi" ? "Pick every correct one" : "True or false each (<kbd>1</kbd>–<kbd>4</kbd> switch)"}</span>`}${more}</div></div>`;
+      h += Study.html(c, sAns, "fa") + (sAns.checked ? sRef(c.t) : "")
+        + `<div class="row">${sAns.checked ? `<button class="btn primary" data-snext>Next <kbd>Enter</kbd></button>`
+          : Study.format(c) === "single" ? `<span class="muted" style="font-size:12px">${Study.hint(c)}</span>`
+          : `<button class="btn primary" data-scheck ${Study.ready(c, sAns) ? "" : "disabled"}>Check <kbd>Enter</kbd></button><span class="muted" style="font-size:12px">${Study.hint(c)}</span>`}${more}</div></div>`;
     } else {
       h += (sShown ? `<div class="fa">${esc(c.a)}</div>${sRef(c.t)}` : "")
         + `<div class="row">${sShown
@@ -1434,12 +1398,12 @@ function renderStudy() {
   h += `<div class="sacts">${serverOK && !running ? `<button class="btn" data-swrite title="Ask the model for new ones">${sStale[S_KIND[sMode]] ? "Rewrite (the lesson changed)" : "Write new " + what[0]}</button>` : ""}
     <button class="btn" data-sexport>Export for Anki</button></div>
     <details class="all"><summary>All ${what[0]} (${items.length})</summary>${items.map(c => sMode === "mc"
-      ? `<div class="qrow"><b>${esc(c.q)}</b> <span class="muted">(${S_FMT[sFmtOf(c)]})</span><br>${esc(sSolution(c, "\n")).replace(/\n/g, "<br>")} <button class="jumpq" data-splay="${c.t}">▶ ${fmt(c.t)}</button></div>`
+      ? `<div class="qrow"><b>${esc(c.q)}</b> <span class="muted">(${Study.FORMATS[Study.format(c)]})</span><br>${esc(Study.solution(c)).replace(/\n/g, "<br>")} <button class="jumpq" data-splay="${c.t}">▶ ${fmt(c.t)}</button></div>`
       : `<div class="qrow"><b>${esc(c.q)}</b>${esc(c.a)} <button class="jumpq" data-splay="${c.t}">▶ ${fmt(c.t)}</button></div>`).join("")}</details>`;
   $("#tab-study").innerHTML = h;
 }
 $("#tab-study").addEventListener("change", e => {
-  if (e.target.matches("[data-sfmt]")) { sFmt = e.target.value; lsSet("afterclass:qfmt", sFmt); }
+  if (e.target.matches && e.target.matches("[data-sfmt]")) { sFmt = e.target.value; lsSet("afterclass:qfmt", sFmt); }
 });
 $("#tab-study").addEventListener("click", e => {
   const b = e.target.closest("button, [data-splay]");
@@ -1447,8 +1411,8 @@ $("#tab-study").addEventListener("click", e => {
   if (b.dataset.smode && b.dataset.smode !== sMode) { sMode = b.dataset.smode; lsSet("afterclass:smode", sMode); sBuild(); renderStudy(); }
   else if (b.hasAttribute("data-sshow")) { sShown = true; renderStudy(); }
   else if (b.dataset.sgrade !== undefined) sGrade(b.dataset.sgrade === "1");
-  else if (b.dataset.sopt !== undefined) sPick(+b.dataset.sopt);
-  else if (b.dataset.stf !== undefined) { if (!sChecked) { sTF[+b.dataset.stf] = b.dataset.v === "1"; renderStudy(); } }
+  else if (b.dataset.opt !== undefined) sPick(+b.dataset.opt);
+  else if (b.dataset.tf !== undefined) { Study.setTF(sAns, +b.dataset.tf, b.dataset.v === "1"); renderStudy(); }
   else if (b.hasAttribute("data-scheck")) sCheck();
   else if (b.hasAttribute("data-snext")) sNext();
   else if (b.hasAttribute("data-spractice")) { sQueue = [...S_ITEMS[sMode]].sort(() => Math.random() - .5); sNext(); }
@@ -1456,11 +1420,7 @@ $("#tab-study").addEventListener("click", e => {
   else if (b.dataset.splay !== undefined) seek(+b.dataset.splay);  // the player is right here: Study stays open
   else if (b.dataset.sjump !== undefined) { const ci = cardAt(+b.dataset.sjump); if (ci >= 0) goCard(ci, false); }
   else if (b.hasAttribute("data-sexport")) {
-    const clean = x => String(x).replace(/[\t\n]+/g, " ");
-    const rows = S_ITEMS[sMode].map(c => sMode === "mc"
-      ? `${clean(c.q)} (${S_FMT[sFmtOf(c)]})<br>${c.options.map((o, k) => (sFmtOf(c) === "kprim" ? k + 1 + ". " : "ABCD"[k] + ") ") + clean(o)).join("<br>")}\t${clean(sSolution(c, "<br>"))}<br>${clean(c.why || "")}`
-      : `${clean(c.q)}\t${clean(c.a)}`);
-    const text = ["#separator:tab", `#html:${sMode === "mc"}`, ...rows].join("\n");
+    const text = [...Study.ankiHeader(sMode === "mc", false), ...S_ITEMS[sMode].map(c => Study.anki(c))].join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
     a.download = (title || "lesson").replace(/[^\w\- ]+/g, "").trim() + " " + S_WHAT[sMode][2] + ".txt";
@@ -1470,12 +1430,12 @@ $("#tab-study").addEventListener("click", e => {
 });
 // while the Study tab is open: Space / 1 / 2 for cards, 1–4 and Enter for multiple choice (before the player's keys)
 document.addEventListener("keydown", e => {
-  if ($("#tab-study").classList.contains("hidden") || !sCur || e.target.matches("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
+  if ($("#tab-study").classList.contains("hidden") || !sCur || !Study.plainKey(e)) return;
   const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
   if (sMode === "mc") {
-    if (!sChecked && /^[1-4]$/.test(e.key)) { stop(); sPick(+e.key - 1); }
-    else if (!sChecked && e.key === "Enter") { stop(); sCheck(); }
-    else if (sChecked && (e.key === "Enter" || e.key === " ")) { stop(); sNext(); }
+    if (!sAns.checked && /^[1-4]$/.test(e.key)) { stop(); sPick(+e.key - 1); }
+    else if (!sAns.checked && e.key === "Enter") { stop(); sCheck(); }
+    else if (sAns.checked && (e.key === "Enter" || e.key === " ")) { stop(); sNext(); }
     return;
   }
   if (e.key === " " && !sShown) { stop(); sShown = true; renderStudy(); }
@@ -1807,7 +1767,7 @@ v.addEventListener("timeupdate", () => {
 
 /* ---------- keyboard ---------- */
 document.addEventListener("keydown", e => {
-  const typing = e.target.matches("input, textarea, select");
+  const typing = !!(e.target.matches && e.target.matches("input, textarea, select"));
   if (e.key === "Escape") { $("#lightbox").classList.add("hidden"); window.exitVideoFull(); if (typing) e.target.blur(); return; }
   if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
   const vis = cards.filter(c => c.kind !== "break" && lead[c.id] === c.id && !document.getElementById("t" + c.id)?.classList.contains("hidden")).map(c => c.id);

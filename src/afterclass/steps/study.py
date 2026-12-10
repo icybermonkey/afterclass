@@ -11,6 +11,7 @@ import json
 import math
 import random
 import re
+import threading
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -130,6 +131,42 @@ def _counts(n):
     return "Correct options per question, in order: " + ", ".join(f"Q{k + 1}: {c}" for k, c in enumerate(counts))
 
 
+CLAUDE_ALIASES = ("opus", "sonnet", "haiku", "fable")  # model names Claude Code understands
+
+
+def _fits(provider, model):
+    """A Claude Code alias only for Claude Code, a claude-* id only for Claude (API or Code), other names only
+    for local models: a setting meant for one provider never reaches another."""
+    m = model.lower()
+    claude = m in CLAUDE_ALIASES or m.startswith("claude-")
+    if provider.name == "claude-code":
+        return claude
+    if provider.name == "claude":
+        return m.startswith("claude-")
+    return not claude
+
+
+def choose(cfg, kind, ai=None, ai_model=None):
+    """(provider, model) that writes flash cards (kind cards) or questions (kind quiz): --ai / --ai-model when
+    given, else the study settings (study_provider, study_model / quiz_model), else the general AI setting."""
+    from ..ai import registry
+
+    own = not ai and bool(cfg["study_provider"])
+    provider = registry.pick(cfg["study_provider"] if own else ai or cfg["ai_provider"])
+    ok, why = provider.available()
+    if not ok:
+        raise AfterclassError(why)
+    model = ai_model
+    if not model:
+        model = (cfg["quiz_model"] if kind == "quiz" else cfg["study_model"]) if own else cfg["ai_model"]
+        if model and not _fits(provider, model):
+            model = ""
+    model = model or provider.default_model
+    if provider.name == "local":
+        model = provider.pick_model(model)
+    return provider, model
+
+
 def prompts(lesson, limit=None, kind="cards", fmt="single"):
     """[(system, prompt, card ids)] for the whole lecture, or one per part when the context is small."""
     system = SYSTEM.format(language=LANG_NAMES.get(lesson.get("language", "en"), lesson.get("language", "en")))
@@ -167,7 +204,7 @@ def _locate(lesson, card, quote, text):
     at = next((k for k, c in enumerate(cards) if c["id"] == card), None)
     if at is None:
         return card, 0
-    start = lambda c: c.get("start") or 0  # noqa: E731
+    start = lambda c: c.get("start") or 0
     q, t = set(words(quote)), set(words(text))
     best, best_score = None, 0.0
     for k in range(max(at - 2, 0), min(at + 3, len(cards))):
@@ -239,7 +276,7 @@ def generate(provider, lesson, model, kind="cards", fmt="single"):
     starts = {c["id"]: c.get("start") or 0 for c in lesson.get("cards", [])}
     if kind == "quiz":
         schema = json_schema(QuizResult if fmt == "single" else MultiQuizResult)
-        parse = lambda data, lesson, starts, ids: _questions_from(data, lesson, starts, ids, fmt)  # noqa: E731
+        parse = lambda data, lesson, starts, ids: _questions_from(data, lesson, starts, ids, fmt)
     else:
         schema, parse = json_schema(StudyResult), _cards_from
     items, total_in, total_out, usage = [], 0, 0, None
@@ -336,19 +373,46 @@ def item_ids(folder):
     return {c["id"] for c in cards_for(folder)} | {x["id"] for x in quiz_for(folder)}
 
 
-def save_progress(folder, progress):
-    """Keep the progress of this lesson's cards and questions (others are dropped). Writes only when it changed."""
+_progress_lock = threading.Lock()
+
+
+def merge_progress(old, new, forget=()):
+    """Item by item: the entry with more reviews wins (on a tie the new one), so two open pages (the course and a
+    lesson) never undo each other's work. forget: ids reset on purpose."""
+    out = dict(old)
+    for k, v in new.items():
+        if k not in out or v["n"] >= out[k]["n"]:
+            out[k] = v
+    for k in forget:
+        out.pop(k, None)
+    return out
+
+
+def progress_body(body):
+    """(progress, forget) from a PUT: {"progress": {...}, "forget": [ids]}, or just the progress map."""
+    if isinstance(body, dict) and isinstance(body.get("progress"), dict):
+        forget = body.get("forget") if isinstance(body.get("forget"), list) else []
+        return clean_progress(body["progress"]), [str(x) for x in forget]
+    return clean_progress(body), []
+
+
+def save_progress(folder, progress, forget=()):
+    """Merge into the saved progress of this lesson's cards and questions (others are dropped). Writes only when
+    it changed. Returns what is saved now."""
     from ..server import atomic_write
 
     ids = item_ids(folder)
-    progress = {k: v for k, v in clean_progress(progress).items() if k in ids}
-    if progress != load_progress(folder):
-        atomic_write(Path(folder) / "notes" / PROGRESS_FILE, json.dumps(progress))
-    return progress
+    with _progress_lock:
+        old = load_progress(folder)
+        merged = merge_progress(old, {k: v for k, v in clean_progress(progress).items() if k in ids}, forget)
+        merged = {k: v for k, v in merged.items() if k in ids}
+        if merged != old:
+            atomic_write(Path(folder) / "notes" / PROGRESS_FILE, json.dumps(merged))
+    return merged
 
 
 def save(folder, lesson, items, meta, kind="cards"):
-    """Cache the items. New questions replace the ones of the same format and keep the others, so a lesson can
+    """Cache the items (data/study.json or quiz.json). New questions replace the ones of the same format and keep the others, so a lesson can
     have e.g. one-correct and true/false questions."""
     from ..server import atomic_write
 
@@ -357,8 +421,10 @@ def save(folder, lesson, items, meta, kind="cards"):
         formats = {x.get("format", "single") for x in items}
         kept = [x for x in (load(folder, "quiz") or {}).get("questions", []) if x.get("format", "single") not in formats]
         items = kept + list(items)
-    atomic_write(Path(folder) / "data" / _file(kind),
-                 json.dumps({"input": digest(lesson), "meta": meta, key: items}, ensure_ascii=False, indent=1))
+    path = Path(folder) / "data" / _file(kind)
+    if load(folder, kind):  # the set it replaces stays one level back (study.prev.json), to undo a bad run by hand
+        atomic_write(path.with_suffix(".prev.json"), path.read_text(encoding="utf-8"))
+    atomic_write(path, json.dumps({"input": digest(lesson), "meta": meta, key: items}, ensure_ascii=False, indent=1))
 
 
 def run(folder, provider, model, kind="cards", fmt="single"):

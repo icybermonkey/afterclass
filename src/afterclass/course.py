@@ -243,9 +243,9 @@ class Course:
 
     def page(self):
         template = files("afterclass").joinpath("web/course.html").read_text(encoding="utf-8")
-        from .steps.render import _safe, icon_uri
+        from .steps.render import _safe, icon_uri, with_study_js
 
-        return (template.replace("__TITLE__", html.escape(self.title))
+        return (with_study_js(template).replace("__TITLE__", html.escape(self.title))
                 .replace("/*COURSE_DATA*/", _safe(json.dumps(self.payload(), ensure_ascii=False)))
                 .replace("__ICON__", icon_uri()))
 
@@ -336,13 +336,16 @@ class Course:
             out.update(study.load_progress(L["folder"]))
         return out
 
-    def save_progress(self, progress):
-        """Split the course's progress into its lessons."""
+    def save_progress(self, progress, forget=()):
+        """Split the course's progress into its lessons and merge it there. Returns the merged progress of all."""
         progress = clean_progress(progress)
+        out = {}
         for L in self.lessons():
             ids = study.item_ids(L["folder"])
             if ids:
-                study.save_progress(L["folder"], {k: v for k, v in progress.items() if k in ids})
+                out |= study.save_progress(L["folder"], {k: v for k, v in progress.items() if k in ids},
+                                           [k for k in forget if k in ids])
+        return out
 
 
 def _term_pattern(term):

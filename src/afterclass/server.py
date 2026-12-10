@@ -321,7 +321,7 @@ def start_study(app, folder, lesson, body, after=None):
     """Write flash cards (body kind "cards") or multiple-choice questions (kind "quiz") for a lesson in the
     background (it takes minutes); the page polls for the job, kept under "<lesson>:<kind>". Online models need
     a click that confirms it (with the cost for the API). after(): runs when it worked."""
-    from .ai.registry import is_online, pick
+    from .ai.registry import is_online
     from .steps import study
 
     kind = body.get("kind", "cards")
@@ -331,13 +331,7 @@ def start_study(app, folder, lesson, body, after=None):
     if fmt not in study.QUIZ_FORMATS:
         raise ValueError(f"format must be one of {', '.join(study.QUIZ_FORMATS)}")
     L = {"name": f"{folder.name}:{kind}", "folder": folder, "lesson": lesson}
-    cfg = config.load()
-    provider = pick(cfg["study_provider"] or cfg["ai_provider"])
-    ok, why = provider.available()
-    if not ok:
-        raise AfterclassError(why)
-    own = cfg["quiz_model"] if kind == "quiz" else cfg["study_model"]
-    model = (own if cfg["study_provider"] else cfg["ai_model"]) or provider.default_model
+    provider, model = study.choose(config.load(), kind)
     if is_online(provider) and not body.get("confirm_online"):
         est = study.estimate(provider, L["lesson"], model, kind, fmt)
         return {"needs_confirm": True, "provider": provider.name, "label": provider.label,
@@ -522,7 +516,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(r if r.get("needs_confirm") else lesson_study(app))
         if path == "/api/study/progress" and method == "PUT":
             with app.lock:
-                return self._json({"progress": study.save_progress(app.folder, self._body())})
+                progress, forget = study.progress_body(self._body())
+                return self._json({"progress": study.save_progress(app.folder, progress, forget)})
         return self._json({"error": "not found"}, 404)
 
     def _course_media(self, urlpath):
@@ -542,6 +537,8 @@ class Handler(BaseHTTPRequestHandler):
         return path if path.is_file() else None
 
     def _course_api(self, method, path):
+        from .steps import study
+
         app = self.app
         if path == "/api/course" and method == "GET":
             return self._json(app.course.payload())
@@ -552,10 +549,9 @@ class Handler(BaseHTTPRequestHandler):
                 atomic_write(app.course.chat_path, "[]")
             return self._json({"ok": True})
         if path == "/api/course/progress" and method == "PUT":
-            progress = self._body()
+            progress, forget = study.progress_body(self._body())
             with app.lock:
-                app.course.save_progress(progress)
-            return self._json({"ok": True})
+                return self._json({"progress": app.course.save_progress(progress, forget)})
         if path == "/api/course/study" and method == "POST":
             return self._json(study_payload(app, self._body()))
         if path == "/api/course/jobs" and method == "GET":

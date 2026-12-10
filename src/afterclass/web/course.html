@@ -305,6 +305,7 @@ details.list summary { cursor: pointer; font-weight: 600; margin: 18px 0 8px; }
   <p style="text-align:right; margin:0"><button class="btn" id="addclose">Close</button></p>
 </div>
 <div id="toast"></div>
+<script>/*STUDY_JS*/</script>
 <script>
 const C = /*COURSE_DATA*/;
 const $ = s => document.querySelector(s);
@@ -649,83 +650,62 @@ $("#dexport").onclick = () => {
 
 /* ---------- study: flash cards and multiple choice, Leitner boxes ---------- */
 // Progress (shared with each lesson's Study tab) is saved in the lessons' notes/ folders with afterclass.
-const DAYS = [0, 1, 3, 7, 14, 30];
-const DAY = 86400000;
 let picked = new Set(JSON.parse(lsGet(KEY + ":picked") || "null") || C.lessons.map((_, i) => i));
 let smode = lsGet(KEY + ":smode") === "mc" ? "mc" : "cards";
 let queue = [], current = null, revealed = false, round = { right: 0, all: 0 };
-let sel = new Set(), tf = [null, null, null, null], checked = false;  // a multiple-choice answer being given
-const FMT = { single: "exactly one correct", multi: "one or more correct", kprim: "true or false each" };
-const fmtOf = c => c.format || "single";
+let ans = Study.blank();  // the multiple-choice answer being given
 const qfmt = $("#qfmt");
 qfmt.value = lsGet(KEY + ":qfmt") || "";
 qfmt.onchange = () => lsSet(KEY + ":qfmt", qfmt.value);
-const resetAnswer = () => { sel = new Set(); tf = [null, null, null, null]; checked = false; };
 const WHAT = { cards: ["cards", "Write cards", "study cards"], mc: ["questions", "Write questions", "multiple-choice questions"] };
 const SKIND = { cards: "cards", mc: "quiz" };  // what the server calls them
 function loadLocalProgress() { try { return JSON.parse(lsGet(KEY + ":progress") || "{}") || {}; } catch (e) { return {}; } }
-let saveTimer;
+let saveTimer, forget = [];
 function saveProgress() {
   lsSet(KEY + ":progress", JSON.stringify(progress));
   if (!SERVER) return;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => api("PUT", "/api/course/progress", progress).catch(e => toast("Progress not saved: " + e.message)), 400);
+  saveTimer = setTimeout(async () => {
+    const gone = forget;
+    forget = [];
+    try {  // merged with what the lesson pages saved meanwhile
+      const r = await api("PUT", "/api/course/progress", { progress, forget: gone });
+      progress = Study.merge(progress, r.progress || {});
+      lsSet(KEY + ":progress", JSON.stringify(progress));
+    } catch (e) { forget = gone.concat(forget); toast("Progress not saved: " + e.message); }
+  }, 400);
 }
 const all = () => smode === "mc" ? (C.quiz || []) : C.cards;
 const count = l => smode === "mc" ? l.quiz : l.study;
 const pool = () => all().filter(c => picked.has(c.lesson));
 function buildQueue() {
-  const now = Date.now();
-  const items = pool();
-  const due = items.filter(c => progress[c.id] && progress[c.id].due <= now).sort((a, b) => progress[a.id].due - progress[b.id].due);
-  queue = [...due, ...items.filter(c => !progress[c.id])];
-  current = null; revealed = false; resetAnswer(); round = { right: 0, all: 0 };
+  queue = Study.queue(pool(), progress);
+  current = null; revealed = false; ans = Study.blank(); round = { right: 0, all: 0 };
 }
-function next() { current = queue.shift() || null; revealed = false; resetAnswer(); drawFlash(); }
-function record(item, knew) {
-  const p = progress[item.id] || { box: 0, due: 0, n: 0 };
-  p.n++;
-  if (knew) { p.box = Math.min(p.box + 1, 5); p.due = Date.now() + DAYS[p.box] * DAY - 3600000; }
-  else { p.box = 0; p.due = Date.now(); queue.splice(Math.min(3, queue.length), 0, item); }  // again in a moment
-  progress[item.id] = p;
-  saveProgress();
-}
+function next() { current = queue.shift() || null; revealed = false; ans = Study.blank(); drawFlash(); }
+function record(item, knew) { Study.grade(progress, queue, item, knew); saveProgress(); }
 function grade(knew) { if (current) { record(current, knew); next(); } }
-/* one correct: a click answers. several: pick them, then Check. true/false: mark each statement, then Check */
-const ready = c => fmtOf(c) === "kprim" ? tf.every(v => v !== null) : sel.size > 0;
-function isRight(c) {
-  const ans = new Set(c.answers);
-  if (fmtOf(c) === "kprim") return tf.every((v, k) => v === ans.has(k));
-  return sel.size === ans.size && [...sel].every(k => ans.has(k));
-}
 function check() {
-  if (!current || checked || smode !== "mc" || !ready(current)) return;
-  checked = true;
-  const ok = isRight(current);
+  if (!current || ans.checked || smode !== "mc" || !Study.ready(current, ans)) return;
+  ans.checked = true;
+  const ok = Study.right(current, ans);
   round.all++; if (ok) round.right++;
   record(current, ok);
   drawFlash();
 }
 function pickOpt(k) {  // a click or key 1-4
-  if (!current || checked || smode !== "mc") return;
-  const f = fmtOf(current);
-  if (f === "single") { sel = new Set([k]); return check(); }
-  if (f === "multi") { if (sel.has(k)) sel.delete(k); else sel.add(k); }
-  else tf[k] = tf[k] !== true;  // the key switches true / false
-  drawFlash();
+  if (!current || ans.checked || smode !== "mc") return;
+  if (Study.pick(current, ans, k)) check(); else drawFlash();
 }
-function setTF(k, v) { if (current && !checked) { tf[k] = v; drawFlash(); } }
+function setTF(k, v) { if (current) { Study.setTF(ans, k, v); drawFlash(); } }
 function setStudyMode(m) {
   smode = m; lsSet(KEY + ":smode", m);
   buildQueue(); drawStudy();
 }
 $("#smode").onclick = e => { const b = e.target.closest("[data-smode]"); if (b && b.dataset.smode !== smode) setStudyMode(b.dataset.smode); };
 function drawStats() {
-  const items = pool(), now = Date.now();
-  const learned = items.filter(c => progress[c.id] && progress[c.id].box >= 3).length;
-  const due = items.filter(c => progress[c.id] && progress[c.id].due <= now).length;
-  const fresh = items.filter(c => !progress[c.id]).length;
-  $("#stats").innerHTML = `<span><b>${due}</b> due</span><span><b>${fresh}</b> new</span><span><b>${learned}</b> known well</span>`
+  const items = pool(), n = Study.counts(items, progress);
+  $("#stats").innerHTML = `<span><b>${n.due}</b> due</span><span><b>${n.fresh}</b> new</span><span><b>${n.known}</b> known well</span>`
     + (smode === "mc" && round.all ? `<span><b>${Math.round(100 * round.right / round.all)}%</b> right this round (${round.right}/${round.all})</span>` : "")
     + `<span><b>${items.length}</b> ${WHAT[smode][0]} in the lessons picked</span>`;
 }
@@ -800,30 +780,7 @@ document.addEventListener("click", e => {
   else if (e.target.closest("[data-pclose]")) { pauseIn(p); p.remove(); }
   else { const line = e.target.closest("[data-seek]"); if (line) { setOpen(p, true); playAt(p, +line.dataset.seek); } }
 });
-const srcTag = c => c.src ? `<span class="srctag" title="${c.src === "slide" ? "Tests something on the slides" : "Only said in the lecture, not on a slide"}">${c.src === "slide" ? "📄 on the slides" : "🎙 said in the lecture"}</span>` : "";
-/* the answers of a multiple-choice question; done: marked right / wrong, with the verdict and the explanation */
-function mcHtml(c, done, sel, tf) {
-  const f = fmtOf(c), ans = new Set(c.answers), L4 = "ABCD";
-  let h;
-  if (f === "kprim") {
-    h = `<div class="opts">${c.options.map((o, k) => `<div class="kp ${done ? (tf[k] === ans.has(k) ? "right" : "wrong") : ""}"><span class="k">${k + 1}</span><span class="st">${esc(o)}</span>
-      ${done ? `<span class="sol">${ans.has(k) ? "true" : "false"}</span>` : ""}<span class="tfb"><button data-tf="${k}" data-v="1" aria-pressed="${tf[k] === true}" ${done ? "disabled" : ""}>true</button><button data-tf="${k}" data-v="0" aria-pressed="${tf[k] === false}" ${done ? "disabled" : ""}>false</button></span></div>`).join("")}</div>`;
-  } else {
-    h = `<div class="opts">${c.options.map((o, k) => `<button data-opt="${k}" ${done ? "disabled" : ""}
-        class="${done ? (ans.has(k) ? "right" : sel.has(k) ? "wrong" : "") : sel.has(k) ? "sel" : ""}"><span class="k">${f === "multi" ? (sel.has(k) ? "☑" : "☐") + " " : ""}${L4[k]}</span><span>${esc(o)}</span></button>`).join("")}</div>`;
-  }
-  if (!done) return h;
-  const ok = f === "kprim" ? tf.every((v, k) => v === ans.has(k)) : sel.size === ans.size && [...sel].every(k => ans.has(k));
-  const right = f === "kprim" ? `${tf.filter((v, k) => v === ans.has(k)).length} of 4 right`
-    : c.answers.length === 1 ? `${L4[c.answers[0]]} is right` : `right are ${c.answers.map(k => L4[k]).join(", ")}`;
-  return h + `<div class="verdict ${ok ? "ok" : "no"}">${ok ? "✔ Right" : "✘ Not quite: " + right}</div>${c.why ? `<div class="why">${esc(c.why)}</div>` : ""}`;
-}
-/* a question's answers as text, for the list and the exports */
-function solution(c, sep = "\n") {
-  const ans = new Set(c.answers);
-  return c.options.map((o, k) => fmtOf(c) === "kprim" ? `${k + 1}. ${o}: ${ans.has(k) ? "true" : "false"}`
-    : `${"ABCD"[k]}) ${o}${ans.has(k) ? " ✔" : ""}`).join(sep);
-}
+const srcTag = Study.sourceTag;
 const pauseInline = () => document.querySelectorAll("main video").forEach(v => v.pause());
 function drawFlash() {
   drawStats();
@@ -845,15 +802,14 @@ function drawFlash() {
   }
   const c = current, p = progress[c.id];
   const head = `<div class="from">${lt(c.lesson)}<span>${esc(L(c.lesson).title)}</span>${c.kind && smode === "cards" ? `<span class="muted">· ${esc(c.kind)}</span>` : ""}${srcTag(c)}
-      <span class="boxes" title="how well you know it">${[1, 2, 3, 4, 5].map(b => `<i class="${p && p.box >= b ? "f" : ""}"></i>`).join("")}</span></div>
-    <div class="fq">${esc(c.q)}</div>${smode === "mc" ? `<div class="muted small" style="margin:-4px 0 8px">${FMT[fmtOf(c)]}</div>` : ""}`;
+      ${Study.boxes(p)}</div>
+    <div class="fq">${esc(c.q)}</div>${smode === "mc" ? `<div class="muted small" style="margin:-4px 0 8px">${Study.FORMATS[Study.format(c)]}</div>` : ""}`;
   const more = `<span class="muted small" style="margin-left:auto">${queue.length} more in this round</span>`;
   if (smode === "mc") {
-    f.innerHTML = head + mcHtml(c, checked, sel, tf) + (checked ? peekHtml(c.lesson, c.t) : "")
-      + `<div class="row">${checked ? `<button class="btn primary" id="nextq">Next <kbd>Enter</kbd></button>`
-        : fmtOf(c) === "single" ? `<span class="muted small">Pick an answer: <kbd>1</kbd>–<kbd>4</kbd></span>`
-        : `<button class="btn primary" id="checkq" ${ready(c) ? "" : "disabled"}>Check <kbd>Enter</kbd></button><span class="muted small">${fmtOf(c) === "multi"
-          ? "Pick every correct answer (<kbd>1</kbd>–<kbd>4</kbd>)" : "Mark each statement true or false (<kbd>1</kbd>–<kbd>4</kbd> switch)"}</span>`}${more}</div>`;
+    f.innerHTML = head + Study.html(c, ans) + (ans.checked ? peekHtml(c.lesson, c.t) : "")
+      + `<div class="row">${ans.checked ? `<button class="btn primary" id="nextq">Next <kbd>Enter</kbd></button>`
+        : Study.format(c) === "single" ? `<span class="muted small">${Study.hint(c)}</span>`
+        : `<button class="btn primary" id="checkq" ${Study.ready(c, ans) ? "" : "disabled"}>Check <kbd>Enter</kbd></button><span class="muted small">${Study.hint(c)}</span>`}${more}</div>`;
     f.querySelectorAll("[data-opt]").forEach(b => b.onclick = () => pickOpt(+b.dataset.opt));
     f.querySelectorAll("[data-tf]").forEach(b => b.onclick = () => setTF(+b.dataset.tf, b.dataset.v === "1"));
     const n = $("#nextq"); if (n) n.onclick = next;
@@ -865,16 +821,17 @@ function drawFlash() {
     + `<div class="row">${revealed
       ? `<button class="btn again" id="again">Again <kbd>1</kbd></button><button class="btn knew" id="knew">Knew it <kbd>2</kbd></button>`
       : `<button class="btn primary" id="reveal">Show answer <kbd>Space</kbd></button>`}${more}</div>`;
-  if (revealed) { $("#again").onclick = () => grade(false); $("#knew").onclick = () => grade(true); }
-  const pk = f.querySelector(".peek"); if (pk) playAt(pk, c.t, false);
-  else $("#reveal").onclick = () => { revealed = true; drawFlash(); };
+  if (revealed) {
+    $("#again").onclick = () => grade(false); $("#knew").onclick = () => grade(true);
+    const pk = f.querySelector(".peek"); if (pk) playAt(pk, c.t, false);
+  } else $("#reveal").onclick = () => { revealed = true; drawFlash(); };
 }
 document.addEventListener("keydown", e => {
-  if (tab !== "study" || view !== "overview" || !current || e.target.matches("input, textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (tab !== "study" || view !== "overview" || !current || !Study.plainKey(e)) return;
   if (smode === "mc") {
-    if (!checked && /^[1-4]$/.test(e.key)) { e.preventDefault(); pickOpt(+e.key - 1); }
-    else if (!checked && e.key === "Enter") { e.preventDefault(); check(); }
-    else if (checked && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); next(); }
+    if (!ans.checked && /^[1-4]$/.test(e.key)) { e.preventDefault(); pickOpt(+e.key - 1); }
+    else if (!ans.checked && e.key === "Enter") { e.preventDefault(); check(); }
+    else if (ans.checked && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); next(); }
     return;
   }
   if (e.key === " " && !revealed) { e.preventDefault(); revealed = true; drawFlash(); }
@@ -956,17 +913,13 @@ function drawQList() {
   $("#qwhat").textContent = WHAT[smode][0];
   $("#qcount").textContent = items.length;
   $("#qlist").innerHTML = items.map(c => smode === "mc"
-    ? `<div class="qa"><div class="q">${lt(c.lesson)}${esc(c.q)} <span class="muted small">(${FMT[fmtOf(c)]})</span>${srcTag(c)} ${go(c.lesson, c.t)}</div><div>${esc(solution(c)).replace(/\n/g, "<br>")}</div>${c.why ? `<div class="muted small">${esc(c.why)}</div>` : ""}</div>`
+    ? `<div class="qa"><div class="q">${lt(c.lesson)}${esc(c.q)} <span class="muted small">(${Study.FORMATS[Study.format(c)]})</span>${srcTag(c)} ${go(c.lesson, c.t)}</div><div>${esc(Study.solution(c)).replace(/\n/g, "<br>")}</div>${c.why ? `<div class="muted small">${esc(c.why)}</div>` : ""}</div>`
     : `<div class="qa"><div class="q">${lt(c.lesson)}${esc(c.q)}${srcTag(c)} ${go(c.lesson, c.t)}</div><div>${esc(c.a)}</div></div>`).join("");
 }
 function drawStudy() { drawPick(); drawQList(); if (!current) { buildQueue(); next(); } else drawFlash(); }
 $("#anki").onclick = () => {
-  const clean = s => s.replace(/[\t\n]+/g, " ");
-  const tag = c => `${slug(C.title).replace(/ /g, "_")}::L${c.lesson + 1}`;
-  const rows = pool().map(c => smode === "mc"
-    ? `${clean(c.q)} (${FMT[fmtOf(c)]})<br>${c.options.map((o, k) => (fmtOf(c) === "kprim" ? k + 1 + ". " : "ABCD"[k] + ") ") + clean(o)).join("<br>")}\t${clean(solution(c, "<br>"))}<br>${clean(c.why || "")}\t${tag(c)}`
-    : `${clean(c.q)}\t${clean(c.a)}\t${tag(c)}`);
-  download(`${slug(C.title)} ${WHAT[smode][2]}.txt`, ["#separator:tab", `#html:${smode === "mc"}`, "#tags column:3", ...rows].join("\n"), "text/plain");
+  const rows = pool().map(c => Study.anki(c, `${slug(C.title).replace(/ /g, "_")}::L${c.lesson + 1}`));
+  download(`${slug(C.title)} ${WHAT[smode][2]}.txt`, [...Study.ankiHeader(smode === "mc", true), ...rows].join("\n"), "text/plain");
   toast("Anki: File → Import, pick the file");
 };
 $("#sexport").onclick = () => {
@@ -974,7 +927,7 @@ $("#sexport").onclick = () => {
   let last = -1;
   for (const c of pool()) {
     if (c.lesson !== last) { last = c.lesson; md.push(`## L${c.lesson + 1} · ${L(c.lesson).title}`, ""); }
-    if (smode === "mc") md.push(`**${c.q}** _(${FMT[fmtOf(c)]})_`, "", ...solution(c).split("\n").map(x => "- " + x), "", `_${c.why || ""} (${fmt(c.t)})_`, "");
+    if (smode === "mc") md.push(`**${c.q}** _(${Study.FORMATS[Study.format(c)]})_`, "", ...Study.solution(c).split("\n").map(x => "- " + x), "", `_${c.why || ""} (${fmt(c.t)})_`, "");
     else md.push(`**Q:** ${c.q}  `, `**A:** ${c.a} _(${fmt(c.t)})_`, "");
   }
   download(`${slug(C.title)} ${WHAT[smode][2]}.md`, md.join("\n"));
@@ -983,7 +936,7 @@ $("#sreset").onclick = () => {
   const b = $("#sreset");
   if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Click again: forget the progress of the lessons picked"; setTimeout(() => { delete b.dataset.sure; b.textContent = "Reset progress"; }, 4000); return; }
   delete b.dataset.sure; b.textContent = "Reset progress";
-  for (const c of pool()) delete progress[c.id];
+  for (const c of pool()) { delete progress[c.id]; forget.push(c.id); }
   saveProgress(); buildQueue(); next(); toast("Progress reset");
 };
 
@@ -1038,7 +991,7 @@ setMode(); drawAll(); showTab(tab, false); drawBar();
     try {
       const s = await api("GET", "/api/state");
       SERVER = true; settings = s.settings || {};
-      progress = { ...loadLocalProgress(), ...(s.progress || {}) };
+      progress = Study.merge(loadLocalProgress(), s.progress || {});
       chat = (s.chat || []).filter(e => e.answer);
       jobs = s.jobs || {};
       setMode(); drawChat(); buildQueue(); drawAll(); showTab(tab, false); poll();
