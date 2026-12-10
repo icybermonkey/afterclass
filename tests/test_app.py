@@ -79,6 +79,9 @@ class FakeWindow:
     def show(self):
         self.shown += 1
 
+    def evaluate_js(self, code):
+        self.js = [*getattr(self, "js", []), code]
+
     def destroy(self):
         self.destroyed = True
 
@@ -353,11 +356,42 @@ def test_convert_a_lesson_folder_to_a_document(tmp_path):
 def test_double_clicked_lessons_open_in_their_window(tmp_path, monkeypatch):
     monkeypatch.setattr(gui, "running_url", lambda folder: None)
     windows = gui.Windows(gui.Api(), webview=FakeWebview())
-    doc, old = lesson(tmp_path, "A.afterclass"), lesson(tmp_path, "B")
+    doc, old = lesson(tmp_path / "one", "A.afterclass"), lesson(tmp_path / "two", "B")  # each alone in its folder
     windows.open_files([str(doc), str(old / "index.html")])
     assert list(windows.pages) == [doc.resolve(), old.resolve()]
     for window, _ in list(windows.pages.values()):
         window.events.closed.fire()
+
+
+def test_lessons_of_a_course_open_in_the_course_window(tmp_path, monkeypatch):
+    monkeypatch.setattr(gui, "running_url", lambda folder: None)
+    windows = gui.Windows(gui.Api(), webview=FakeWebview())
+    course = tmp_path / "SMF" / "AfterClass"
+    first, second = lesson(course, "Module 1.afterclass"), lesson(course, "Module 2.afterclass")
+    windows.show(second)
+    assert list(windows.pages) == [course.resolve()]
+    window = windows.pages[course.resolve()][0]
+    assert window.url.endswith("/index.html#L2")  # the course page opens that lesson's tab
+    windows.show(first, t=75)  # the course window is open: it switches to the lesson there
+    assert list(windows.pages) == [course.resolve()] and "afterclassOpen(\"Module 1.afterclass\", 75)" in window.js[-1]
+    window.events.closed.fire()
+
+
+def test_new_lesson_from_a_course(tmp_path, monkeypatch):
+    monkeypatch.setattr(gui, "running_url", lambda folder: None)
+    monkeypatch.setattr(gui.config, "config_path", lambda: tmp_path / "cfg" / "config.toml")
+    windows = gui.Windows(gui.Api(), webview=FakeWebview())
+    course = tmp_path / "SMF" / "AfterClass"
+    lesson(course, "Module 1.afterclass"), lesson(course, "Module 2.afterclass")
+    window = windows.show(course)
+    page_api = window.kw["js_api"]
+    page_api.new_lesson(into_course=True)  # ＋ Lesson: the new-lesson window, the course's folder chosen
+    assert windows.main_shown and windows.api.defaults()["out_dir"] == str(course.resolve())
+    page_api.new_lesson(into_course=True)  # the window is open already: it gets the folder
+    assert "afterclassOutDir" in windows.main.js[-1]
+    windows.lesson_built(lesson(course, "Module 3.afterclass"))  # built: the course shows the new tab
+    assert "afterclassRefresh" in window.js[-1]
+    window.events.closed.fire()
 
 
 def test_lesson_files_open_in_finder_not_in_the_app(monkeypatch, tmp_path):

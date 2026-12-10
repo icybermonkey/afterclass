@@ -82,12 +82,13 @@ chapter (**Export as Markdown**), and the **glossary** with a jump to where each
 
 ### Top bar
 
-- **Search** (`/`) looks through the transcript, the slide text and your notes. `Enter` / `Shift+Enter` or **‹ ›** go
+- **Search** (`/`, on top of the Transcript tab) looks through the transcript, the slide text and your notes. `Enter` / `Shift+Enter` or **‹ ›** go
   to the next and previous hit, `Esc` clears it.
 - **All · Slides · Demos · ★ Starred** filter the transcript, for example to only the parts you starred.
 - **Auto-scroll** keeps the chapters and the transcript on what is playing. Turn it off to read ahead.
 - **notes in folder** (green) means your stars and notes are saved in the lesson folder.
-- **Export notes** downloads your stars and notes as Markdown.
+- **Export ▾** downloads one Markdown file: tick **Summary**, **My notes**, **Glossary** and/or the full **Transcript**
+  (in the layout you picked, ¶ paragraphs or ▤ blocks, with your speaker names).
 - **◧ ◨** hide the chapters or the transcript for a bigger video (`[` `]`); drag the edges between the lanes to
   resize them. Then the **theme** (Auto, Light, Dark) and **⚙** for the settings.
 - Click the **lesson title** to rename it.
@@ -112,6 +113,42 @@ always see what stays on your Mac.
 | `s` | star the current part | `n` | note on the current part |
 | `c` | subtitles | `f` | fullscreen |
 | `<` / `>` | slower / faster | `[` / `]` | hide chapters / transcript |
+
+### The course: all lessons of a module
+
+Keep the lessons of a module in one folder (for example `Module/AfterClass/`) and open that folder:
+**File → Open Course…** in the app, or `afterclass course Module/AfterClass`. One window for the whole module: the
+bar on top switches between the **Overview** and the lessons (**L1 … L7**, `⌥0`–`⌥9`). Each lesson is its full page,
+with video, transcript, notes and Ask. Every ▶ in the overview jumps into the lesson at that moment. A lesson that
+belongs to a course (double-clicked, Open Recent, `afterclass open`) opens on its tab in the course;
+`afterclass open --alone` opens just the lesson. **＋ Lesson** adds the next recording: in the app it opens the
+new-lesson window with the course's folder chosen, and the finished lesson appears as a new tab.
+
+The Overview, for exam prep:
+
+- **Search & Ask** looks through every lesson's transcript, slides, glossary and your notes ("was SOC 2
+  mentioned?"). It shows where by lesson and time, or says plainly that something was **not mentioned in any lesson**.
+  **Ask** lets a model answer from all lessons, and the answer names the lessons and jumps to the moments.
+- **Dictionary**: all glossaries merged A–Z, with how often and where each term comes up (Export as Markdown).
+- **Study**: flash cards and **multiple-choice questions** with the explanation, that a model writes from each
+  lecture (**Write cards** / **Write questions** per lesson, or `afterclass study [--quiz [--format F]]
+  Module/AfterClass`). Questions come in three formats: mixed, one or more of 4 correct (the default, set
+  in Settings), exactly one correct, or true/false for each of 4 statements (K-prim); pick one when writing them, and
+  a lesson can have all three. The slides come first: most cards and questions test what is on the slides
+  (tagged 📄 on the slides; 🎙 when only said), with the lecture's explanation, and each points at the moment it
+  is said, not just when the slide comes up. Quiz yourself: what you know comes back less often. After each answer the moment of the
+  lecture plays right there, with its words. Export for Anki or as Markdown. Every lesson page has the same in
+  its **Study** tab (next to Transcript and Overview), playing the moment in its own player.
+- **My notes**: the stars and notes of every lesson in one list.
+- **▶ plays right here**: every ▶ in the overview (a search hit, a dictionary entry, a note, a chapter, a
+  question) opens a panel right under it with the slide, the video from that moment and what was said, so you
+  don't lose your place. Collapse ▾ / close × it; only one plays at a time. **Open in lesson ↗** switches to
+  the lesson, and **↩ Dictionary** (the tab you came from) brings you back to the same spot. Untick
+  "▶ plays right here" to always jump to the lesson instead.
+
+Quiz progress is kept in each lesson's `notes/` folder (the lesson page has the same cards in its **Study** tab), the
+course's Ask history in `.afterclass-course/`. An `index.html` written
+there opens the course straight from the folder too (search, dictionary and quiz work, Ask doesn't).
 
 ## What runs where
 
@@ -192,6 +229,8 @@ afterclass app               a window: drop the video (+ slides), pick the outpu
 afterclass install-app       AfterClass.app in /Applications (opens `afterclass app`); --remove deletes it
 afterclass enrich <folder> [--ai PROVIDER]   AI extras for a lesson you already built (only the AI step runs)
 afterclass open <folder>     the page with notes saved in the folder, Ask and settings (local server, this Mac only)
+afterclass course <folder>   the course page for a folder of lessons: search, Ask, dictionary, study cards, notes
+afterclass study <folder> [--quiz [--format single|multi|kprim]] [--ai PROVIDER] [--redo]   study cards (or multiple-choice questions) for a lesson, or every lesson of a course
 afterclass settings          global settings in the browser
 afterclass setup ai          guided local AI setup
 afterclass auth set|status|remove claude    Claude API key in the macOS Keychain

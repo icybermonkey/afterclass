@@ -24,11 +24,15 @@ def page_html(lesson_json, title, folder):
     # The folder's notes (from `afterclass open`) are embedded too, so a plain file:// view shows them
     notes_file = folder / "notes" / "notes.json"
     notes = notes_file.read_text(encoding="utf-8") if notes_file.exists() else "{}"
+    from . import study
+
+    study_data = {"cards": study.cards_for(folder), "quiz": study.quiz_for(folder), "progress": study.load_progress(folder)}
     return (template
             .replace("__TITLE__", html.escape(title))
             .replace("/*LESSON_DATA*/", _safe(lesson_json))
             .replace("/*NOTES_DATA*/", _safe(notes))
             .replace("/*ASK_DATA*/", _safe(json.dumps(ask_config(folder), ensure_ascii=False)))
+            .replace("/*STUDY_DATA*/", _safe(json.dumps(study_data, ensure_ascii=False)))
             .replace("__ICON__", icon_uri()))
 
 

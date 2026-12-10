@@ -60,6 +60,10 @@ h1[contenteditable="true"] { outline: 2px solid var(--accent); background: var(-
 .search .count { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .search button { color: var(--muted); padding: 0 4px; font-size: 16px; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+/* this lesson's search, on top of the Transcript tab (the course has its own search for all lessons) */
+.txbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 8px 14px 6px; border-bottom: 1px solid var(--line); }
+.txbar .search { flex: 1 1 200px; max-width: none; }
+.txbar .chips .chip { font-size: 12px; }
 .chip { border: 1px solid var(--line); border-radius: 999px; padding: 1px 10px; font-size: 13px; color: var(--muted); }
 .chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--fg); }
 .tools { display: flex; gap: 10px; align-items: center; margin-left: auto; font-size: 13px; color: var(--muted); }
@@ -175,6 +179,15 @@ body.videofull #vctl { color: #ccc; }
 #addai-menu button { display: flex; gap: 8px; align-items: center; width: 100%; text-align: left; padding: 6px 8px; border-radius: 6px; font-size: 13px; }
 #addai-menu button:hover { background: var(--accent-soft); }
 #addai-menu button small { display: block; color: var(--muted); font-size: 11px; }
+#export-wrap { position: relative; }
+#export-menu { position: absolute; top: 34px; right: 0; width: 260px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.18); padding: 6px; z-index: 30; font-size: 13px; }
+#export-menu .mt { font-size: 11px; color: var(--muted); padding: 4px 8px 2px; text-transform: uppercase; letter-spacing: .04em; }
+#export-menu label { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+#export-menu label:hover { background: var(--accent-soft); }
+#export-menu label.off { opacity: .55; cursor: default; background: none; }
+#export-menu label small { display: block; color: var(--muted); font-size: 11px; }
+#export-menu .btn { width: 100%; margin-top: 6px; }
 #askmodel { height: 38px; max-width: 210px; font: inherit; font-size: 12px; color: var(--fg); background: var(--panel);
   border: 1px solid var(--line); border-radius: 10px; padding: 0 6px; }
 #askwho { font-size: 12px; color: var(--muted); padding-bottom: 6px; }
@@ -209,6 +222,60 @@ body.videofull #vctl { color: #ccc; }
 .thinking .stopask { font-style: normal; font-size: 12px; padding: 1px 10px; color: var(--bad); border-color: var(--bad); }
 .btn { border: 1px solid var(--line); border-radius: 8px; padding: 3px 12px; font-size: 13px; background: var(--panel); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* right: study cards (questions from the lecture, with a quiz) */
+#tab-study .sstats { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 12px 0 8px; }
+#tab-study .sstats b { color: var(--fg); font-size: 15px; }
+.fc { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; background: var(--bg); min-height: 180px; display: flex; flex-direction: column; }
+.fc .fk { font-size: 11px; color: var(--muted); display: flex; gap: 6px; align-items: center; text-transform: uppercase; letter-spacing: .05em; }
+.fc .fq { font-size: 17px; font-weight: 600; margin: 8px 0 12px; line-height: 1.4; }
+.fc .fa { border-top: 1px solid var(--line); padding-top: 10px; font-size: 15px; white-space: pre-wrap; }
+.fc .row { margin-top: auto; padding-top: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.fc .again { border-color: var(--bad); color: var(--bad); }
+.fc .knew { border-color: var(--off); color: var(--off); }
+.fc .boxes { margin-left: auto; display: flex; gap: 3px; }
+.fc .boxes i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+.fc .boxes i.f { background: var(--off); }
+.fc .jumpq { color: var(--accent); font-size: 13px; }
+#tab-study .sempty { color: var(--muted); padding: 20px 0; }
+#tab-study .sacts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+#tab-study .sacts .btn { font-size: 12px; padding: 1px 8px; }
+#tab-study details.all summary { cursor: pointer; font-weight: 600; margin: 16px 0 6px; font-size: 14px; }
+#tab-study .qrow { padding: 6px 2px; border-bottom: 1px dashed var(--line); font-size: 14px; }
+#tab-study .qrow b { display: block; }
+#tab-study .gen { margin: 10px 0; font-size: 13px; }
+#tab-study .gen .err { color: var(--bad); }
+#tab-study .smode { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-top: 10px; }
+#tab-study .smode button { padding: 3px 12px; font-size: 13px; color: var(--muted); }
+#tab-study .smode button[aria-pressed="true"] { background: var(--accent-soft); color: var(--fg); font-weight: 600; }
+.fc .opts { display: flex; flex-direction: column; gap: 6px; }
+.fc .opts button { display: flex; gap: 8px; align-items: baseline; text-align: left; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: var(--panel); font-size: 14px; }
+.fc .opts button:not(:disabled):hover { border-color: var(--accent); }
+.fc .opts button .k { font-weight: 700; color: var(--muted); }
+.fc .opts button.sel { border-color: var(--accent); background: var(--accent-soft); }
+.fc .opts .kp { display: flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: var(--panel); font-size: 14px; }
+.fc .opts .kp .st { flex: 1; }
+.fc .opts .kp .k { font-weight: 700; color: var(--muted); }
+.fc .opts .kp.right { border-color: var(--off); background: var(--off-soft); }
+.fc .opts .kp.wrong { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
+.fc .tfb { display: inline-flex; gap: 4px; }
+.fc .tfb button { border: 1px solid var(--line); border-radius: 6px; padding: 1px 8px; font-size: 12px; }
+.fc .tfb button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.fc .kp .sol { font-size: 11px; color: var(--muted); }
+.fc .srctag { font-size: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 0 6px; margin-left: 6px; text-transform: none; letter-spacing: 0; }
+#tab-study .sfmt { font-size: 12px; color: var(--muted); margin-left: 8px; }
+.fc .opts button.right { border-color: var(--off); background: var(--off-soft); }
+.fc .opts button.wrong { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
+.fc .opts button:disabled { cursor: default; }
+.fc .verdict { font-weight: 700; margin: 8px 0 4px; }
+.fc .verdict.ok { color: var(--off); } .fc .verdict.no { color: var(--bad); }
+.sref { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.sref .srefh { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.sref .srefh .btn { font-size: 12px; padding: 1px 8px; }
+.sref .sreft { font-size: 13px; margin-top: 6px; max-height: 140px; overflow: auto; }
+.sref .sreft p { margin: 0 0 3px; cursor: pointer; border-radius: 4px; padding: 1px 4px; }
+.sref .sreft p:hover { background: var(--accent-soft); }
+.sref .sreft time { color: var(--muted); font-size: 11px; margin-right: 6px; font-variant-numeric: tabular-nums; }
 
 /* right: transcript + overview */
 #panel { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; overflow: hidden; }
@@ -272,6 +339,8 @@ button.who:hover, button.whoin:hover { background: var(--accent-soft); }
 #spkpop .pchip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px 2px 6px; font-size: 12px; }
 #spkpop .pchip i { width: 8px; height: 8px; border-radius: 50%; background: var(--spk, var(--muted)); }
 #spkpop .pchip:hover, #spkpop .pchip.on { border-color: var(--spk, var(--accent)); background: var(--accent-soft); }
+#spkpop .pnew { display: flex; gap: 4px; margin-top: 6px; }
+#spkpop .pnew input { flex: 1; min-width: 0; font: inherit; font-size: 12px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; }
 #spkpop .plist { margin: 8px 0 2px; display: flex; flex-direction: column; gap: 3px; max-height: 220px; overflow: auto; }
 #spkpop .plist label, #spkpop .psim { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; line-height: 1.4; }
 #spkpop .psim { margin-top: 8px; color: var(--muted); }
@@ -363,24 +432,12 @@ body.no-left.no-right .layout { grid-template-columns: 0 0 minmax(0, 1fr) 0 0; }
 <header>
   <button id="menu" aria-label="Chapters">☰</button>
   <h1 id="title" title="Click to rename this lesson"></h1>
-  <div class="search">
-    <span aria-hidden="true">⌕</span>
-    <input id="q" type="search" placeholder="Search transcript, slides and notes  ( / )" autocomplete="off">
-    <span class="count" id="count"></span>
-    <button id="prev" title="Previous hit (Shift+Enter)">‹</button>
-    <button id="next" title="Next hit (Enter)">›</button>
-  </div>
-  <div class="chips">
-    <button class="chip" data-kind="all" aria-pressed="true">All</button>
-    <button class="chip" data-kind="slide" aria-pressed="false">Slides</button>
-    <button class="chip" data-kind="demo" aria-pressed="false">Demos</button>
-    <button class="chip" id="starred" aria-pressed="false">★ Starred</button>
-  </div>
   <div class="tools">
     <label title="Keep chapters and transcript on what is playing"><input type="checkbox" id="follow" checked> Auto-scroll</label>
     <span id="openwrap"><span id="sync"></span><a id="openafterclass" class="hidden" title="Save notes in the lesson folder, all Ask models, settings">Open in AfterClass</a>
       <div id="openhint" class="hidden"></div></span><div id="hintback" class="hidden"></div>
-    <button id="export" title="Download your stars and notes as Markdown">Export notes</button>
+    <span id="export-wrap"><button id="export" title="Download notes, transcript, summary or glossary as Markdown">Export ▾</button>
+      <div id="export-menu" class="hidden" role="menu"></div></span>
     <button id="toggleLeft" class="lane" title="Show/hide chapters ( [ )">◧</button>
     <button id="toggleRight" class="lane" title="Show/hide transcript ( ] )">◨</button>
     <button id="theme" title="Theme">◐</button>
@@ -418,10 +475,27 @@ body.no-left.no-right .layout { grid-template-columns: 0 0 minmax(0, 1fr) 0 0; }
     <div class="tabs" role="tablist">
       <button role="tab" data-tab="transcript" aria-selected="true">Transcript</button>
       <button role="tab" data-tab="overview" aria-selected="false">Overview</button>
+      <button role="tab" data-tab="study" aria-selected="false">Study</button>
       <span class="seg2" title="Transcript layout"><button data-view="paragraphs">¶ Paragraphs</button><button data-view="blocks">▤ Blocks</button></span>
+    </div>
+    <div class="txbar" id="txbar">
+      <div class="search">
+        <span aria-hidden="true">⌕</span>
+        <input id="q" type="search" placeholder="Search this lesson  ( / )" title="Searches the transcript, slides and notes of this lesson" autocomplete="off">
+        <span class="count" id="count"></span>
+        <button id="prev" title="Previous hit (Shift+Enter)">‹</button>
+        <button id="next" title="Next hit (Enter)">›</button>
+      </div>
+      <div class="chips">
+        <button class="chip" data-kind="all" aria-pressed="true">All</button>
+        <button class="chip" data-kind="slide" aria-pressed="false">Slides</button>
+        <button class="chip" data-kind="demo" aria-pressed="false">Demos</button>
+        <button class="chip" id="starred" aria-pressed="false">★ Starred</button>
+      </div>
     </div>
     <div class="tab" id="tab-transcript"><div id="speakers" class="hidden"></div><div id="tx"></div><p id="empty" class="hidden">Nothing matches.</p></div>
     <div class="tab hidden" id="tab-overview"></div>
+    <div class="tab hidden" id="tab-study"></div>
   </section>
 </div>
 <div id="settings-help" class="hidden"><b>Settings run through AfterClass</b>
@@ -435,6 +509,7 @@ body.no-left.no-right .layout { grid-template-columns: 0 0 minmax(0, 1fr) 0 0; }
 <script id="lesson-data" type="application/json">/*LESSON_DATA*/</script>
 <script id="lesson-notes" type="application/json">/*NOTES_DATA*/</script>
 <script id="lesson-ask" type="application/json">/*ASK_DATA*/</script>
+<script id="lesson-study" type="application/json">/*STUDY_DATA*/</script>
 <script>
 "use strict";
 const L = JSON.parse(document.getElementById("lesson-data").textContent);
@@ -615,12 +690,40 @@ $("#title").addEventListener("blur", () => {
   title = val || defaultTitle;
   if (val && val !== defaultTitle) store.title = val; else delete store.title;
   h.textContent = document.title = title;
+  if (EMBED) host("title", { title });
   h.scrollLeft = 0;
   save();
   toast(val ? "Title saved" : "Title reset");
 });
 const v = $("#v");
 if (L.media) v.src = L.media; else $("#player").classList.add("hidden");
+
+/* ---------- inside a course page: it relays what the Mac app's window would do, and can seek and pause ---------- */
+const LOCAL_ORIGIN = /^http:\/\/(127\.0\.0\.1|localhost):\d+$/;
+const PARENT_ORIGIN = (() => {
+  if (window.parent === window) return null;
+  if (location.protocol === "file:") return "*";  // a course page opened as a file: no origin to name
+  try { const o = new URL(document.referrer).origin; return LOCAL_ORIGIN.test(o) ? o : null; } catch (e) { return null; }
+})();
+const EMBED = PARENT_ORIGIN !== null;
+const host = (action, data) => window.parent.postMessage({ afterclass: action, ...data }, PARENT_ORIGIN);
+const HOST_API = { settings: () => host("settings"), new_lesson: () => host("new_lesson"), reveal: () => host("reveal"),
+  open_external: url => host("open", { url }), fullscreen: () => host("fullscreen") };
+const appApi = () => EMBED ? HOST_API : (window.pywebview && window.pywebview.api);
+window.addEventListener("message", e => {
+  if (!EMBED || e.source !== window.parent || (PARENT_ORIGIN !== "*" && e.origin !== PARENT_ORIGIN)) return;
+  const m = e.data || {};
+  if (m.afterclass === "pause") v.pause();
+  if (m.afterclass === "caps") {  // the course page runs in the Mac app: new lesson and the lesson's files work too
+    $("#newlesson").classList.toggle("hidden", !m.new_lesson);
+    $("#lessonfiles").classList.toggle("hidden", !m.reveal);
+  }
+  if (m.afterclass === "seek" && typeof m.t === "number") {
+    const h = "#t=" + fmt(m.t);
+    if (location.hash === h) readHash(); else location.hash = h;
+  }
+});
+if (EMBED) document.documentElement.classList.add("embedded");
 
 /* ---------- player: subtitles, speed, fullscreen ---------- */
 {
@@ -680,7 +783,7 @@ if (L.media) v.src = L.media; else $("#player").classList.add("hidden");
     if (document.webkitFullscreenEnabled && v.webkitRequestFullscreen) { v.webkitRequestFullscreen(); return; }
     videoFull();
   };
-  const appFull = () => window.pywebview && window.pywebview.api.fullscreen && window.pywebview.api.fullscreen();
+  const appFull = () => appApi() && appApi().fullscreen && appApi().fullscreen();
   function videoFull() { document.body.classList.add("videofull"); appFull(); }
   window.exitVideoFull = () => { if (document.body.classList.contains("videofull")) { document.body.classList.remove("videofull"); appFull(); } };
   $("#fullscreen").onclick = () => window.toggleFullscreen();
@@ -870,14 +973,18 @@ function whoPopover(btn) {
   const segs = c.segments.slice(a, b + 1), now = who(segs[0]);
   showPop(btn, `<div class="pt">Who said this?</div>
     <div class="pchips">${speakerIds.map(id => chip(id, "to", id === now)).join("")}<button class="pchip" data-act="to" data-id="+">+ New person</button></div>
+    <div class="pnew"><input id="pnew" type="text" maxlength="60" placeholder="New person's name" autocomplete="off"><button class="btn" data-act="newname">Add</button></div>
+    <div id="pknown"></div>
     ${segs.length > 1 ? `<div class="plist">${segs.map((s, k) => `<label><input type="checkbox" data-k="${k}" checked><span>${esc(s.text.trim())}</span></label>`).join("")}</div>
       <div class="phint">Untick the sentences that stay with ${esc(speakerName(now))}.</div>` : ""}
     <label class="psim" title="${serverOK ? "Uses the voice fingerprints of the whole recording" : needsServer}"><input type="checkbox" id="psim" ${serverOK ? "checked" : "disabled"}> Also move sentences elsewhere that sound like these</label>`,
     { kind: "who", segs });
+  if (serverOK) knownPeople(segs.map(s => s.start), "to");
 }
-async function reassign(segs, to) {
+async function reassign(segs, to, name) {
   const undo = snapshot(), similar = $("#psim") && $("#psim").checked && serverOK;
   if (to === "+") to = nextId();
+  if (name) store.speakers[to] = name;
   const from = new Set(segs.map(who)), fixed = new Set(Object.keys(store.speaker_fix));
   segs.forEach(s => setFix(fixKey(s.start), to));
   hidePop();
@@ -901,19 +1008,20 @@ function speakerMenu(btn) {
     <button class="pitem" data-act="split" data-id="${esc(id)}" ${serverOK ? "" : `disabled title="${needsServer}"`}>Split in two<small>${serverOK ? "These are two people: the voices decide who is who" : needsServer}</small></button>
     <div id="pknown"></div>`,
     { kind: "menu", id });
-  if (serverOK) knownPeople(id);
+  if (serverOK) knownPeople(allSegs.filter(s => who(s) === id).map(s => s.start), "known", id);
 }
 /* known voices (opt-in, saved across lessons): pick who this speaker is; the closest voices come first */
-async function knownPeople(id) {
+async function knownPeople(starts, act, id = "") {
+  const state = popState;
   let r;
-  try { r = await api("POST", "/api/speakers/known", { starts: allSegs.filter(s => who(s) === id).map(s => s.start) }); }
+  try { r = await api("POST", "/api/speakers/known", { starts }); }
   catch (e) { return; }
   const box = $("#pknown");
-  if (!box || !popState || popState.id !== id || !r.enabled || !r.people.length) return;
+  if (!box || !popState || popState !== state || !r.enabled || !r.people.length) return;
   box.innerHTML = `<div class="psub">Known person…</div><div class="pchips">${r.people.map(p =>
-    `<button class="pchip${p.likely ? " likely" : ""}" data-act="known" data-id="${esc(id)}" data-name="${esc(p.name)}"
+    `<button class="pchip${p.likely ? " likely" : ""}" data-act="${act}" data-id="${esc(id)}" data-name="${esc(p.name)}"
       title="${p.sim === null ? "" : `Voice similarity ${p.sim}${p.likely ? ": probably them" : ""}`}">${esc(p.name)}${p.likely ? " <small>sounds like</small>" : ""}</button>`).join("")}</div>
-    <div class="phint">Saved from your other lessons. Picking one names this speaker and adds this lesson to their voice.</div>`;
+    <div class="phint">Saved from your other lessons. Picking one ${act === "to" ? "moves these sentences to them" : "names this speaker"} and adds this lesson to their voice.</div>`;
 }
 function mergeInto(id, target) {
   if (merged(target) === id) return;  // would go round in a circle
@@ -1021,9 +1129,17 @@ $("#spkpop").addEventListener("click", e => {
   e.stopPropagation();
   if (!b || !popState) return;
   const id = b.dataset.id, act = b.dataset.act;
-  if (act === "to") {
+  if (act === "to" && !b.dataset.name) {
     const picked = popState.segs.filter((s, k) => { const box = $(`#spkpop input[data-k="${k}"]`); return !box || box.checked; });
     if (picked.length) reassign(picked, id); else toast("Tick at least one sentence");
+  }
+  if (act === "newname" || (act === "to" && b.dataset.name)) {  // a typed or known name: an existing speaker of that name, else a new person
+    const name = (act === "newname" ? $("#pnew").value : b.dataset.name).replace(/\s+/g, " ").trim().slice(0, 60);
+    if (!name) { toast("Type a name"); return; }
+    const same = speakerIds.find(x => speakerName(x).toLowerCase() === name.toLowerCase());
+    const picked = popState.segs.filter((s, k) => { const box = $(`#spkpop input[data-k="${k}"]`); return !box || box.checked; });
+    if (picked.length) reassign(picked, same || "+", same ? "" : name); else toast("Tick at least one sentence");
+    return;
   }
   if (act === "merge") mergeInto(popState.id, id);
   if (act === "known") { hidePop(); setName(id, b.dataset.name); }
@@ -1031,6 +1147,11 @@ $("#spkpop").addEventListener("click", e => {
   if (act === "focus") { hidePop(); focusSpeaker = focusSpeaker === id ? null : id; renderSpeakers(); renderTranscript(); }
   if (act === "rename") { hidePop(); const r = $(`#speakers [data-rename="${id}"]`); if (r) startRename(r); }
   if (act === "regroup") regroup();
+});
+$("#spkpop").addEventListener("keydown", e => {
+  if (e.target.id !== "pnew") return;
+  e.stopPropagation();  // typing a name must not trigger the page's shortcuts
+  if (e.key === "Enter") { e.preventDefault(); $('#spkpop [data-act="newname"]').click(); }
 });
 document.addEventListener("click", e => { if (popState && !e.target.closest("#spkpop, [data-who]")) hidePop(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && popState) hidePop(); });
@@ -1099,8 +1220,11 @@ function showTab(name) {
   $$(".tabs [data-tab]").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === name));
   $("#tab-transcript").classList.toggle("hidden", name !== "transcript");
   $("#tab-overview").classList.toggle("hidden", name !== "overview");
+  $("#tab-study").classList.toggle("hidden", name !== "study");
   $(".seg2").classList.toggle("hidden", name !== "transcript");
+  $("#txbar").classList.toggle("hidden", name !== "transcript");
   if (name === "overview") renderOverview();
+  if (name === "study") openStudy();
 }
 $$(".tabs [data-tab]").forEach(b => b.onclick = () => showTab(b.dataset.tab));
 function renderOverview() {
@@ -1128,6 +1252,235 @@ function renderOverview() {
   $("#tab-overview").innerHTML = h + `</details>`;
   $$("#tab-overview details.sec").forEach(d => d.addEventListener("toggle", () => lsSet("afterclass:ov:" + d.dataset.sec, d.open ? "open" : "closed")));
 }
+
+/* ---------- study: flash cards and multiple-choice questions from this lecture, Leitner boxes ---------- */
+// Written by a model (`afterclass study`, the course page, or the buttons here) into data/study.json and
+// data/quiz.json. How well you know them is saved in notes/study-progress.json with afterclass (shared with the
+// course page), else in this browser. ▶ plays the moment in this page's player, without leaving Study.
+const STUDY = (() => { try { return JSON.parse(document.getElementById("lesson-study").textContent); } catch (e) { return {}; } })();
+const S_ITEMS = { cards: STUDY.cards || [], mc: STUDY.quiz || [] };
+const S_KIND = { cards: "cards", mc: "quiz" };
+const S_WHAT = { cards: ["cards", "Write study cards", "study cards"], mc: ["questions", "Write multiple-choice questions", "multiple-choice questions"] };
+let sMode = lsGet("afterclass:smode") === "mc" ? "mc" : "cards";
+let sStale = {}, sJobs = {};
+let sProgress = (() => { try { return { ...(STUDY.progress || {}), ...JSON.parse(lsGet(KEY + ":study") || "{}") }; } catch (e) { return STUDY.progress || {}; } })();
+const S_DAYS = [0, 1, 3, 7, 14, 30], S_DAY = 86400000;
+let sQueue = [], sCur = null, sShown = false, sRound = { right: 0, all: 0 }, sLoaded = false, sSaveTimer, sPoll;
+let sSel = new Set(), sTF = [null, null, null, null], sChecked = false;  // a multiple-choice answer being given
+let sFmt = lsGet("afterclass:qfmt") || "";  // the format of new questions ("": as in Settings)
+const S_FMT = { single: "exactly one correct", multi: "one or more correct", kprim: "true or false each" };
+const sFmtOf = c => c.format || "single";
+const sReset = () => { sSel = new Set(); sTF = [null, null, null, null]; sChecked = false; };
+function sSave() {
+  lsSet(KEY + ":study", JSON.stringify(sProgress));
+  if (!serverOK) return;
+  clearTimeout(sSaveTimer);
+  sSaveTimer = setTimeout(() => api("PUT", "/api/study/progress", sProgress).catch(() => {}), 400);
+}
+function sBuild() {
+  const now = Date.now(), items = S_ITEMS[sMode];
+  const due = items.filter(c => sProgress[c.id] && sProgress[c.id].due <= now).sort((a, b) => sProgress[a.id].due - sProgress[b.id].due);
+  sQueue = [...due, ...items.filter(c => !sProgress[c.id])];
+  sCur = sQueue.shift() || null; sShown = false; sReset(); sRound = { right: 0, all: 0 };
+}
+function sNext() { sCur = sQueue.shift() || null; sShown = false; sReset(); renderStudy(); }
+function sRecord(item, knew) {
+  const p = sProgress[item.id] || { box: 0, due: 0, n: 0 };
+  p.n++;
+  if (knew) { p.box = Math.min(p.box + 1, 5); p.due = Date.now() + S_DAYS[p.box] * S_DAY - 3600000; }
+  else { p.box = 0; p.due = Date.now(); sQueue.splice(Math.min(3, sQueue.length), 0, item); }  // again in a moment
+  sProgress[item.id] = p;
+  sSave();
+}
+function sGrade(knew) { sRecord(sCur, knew); sNext(); }
+/* one correct: a click answers. several: pick them, then Check. true/false: mark each statement, then Check */
+const sReady = c => sFmtOf(c) === "kprim" ? sTF.every(v => v !== null) : sSel.size > 0;
+function sRight(c) {
+  const ans = new Set(c.answers);
+  if (sFmtOf(c) === "kprim") return sTF.every((v, k) => v === ans.has(k));
+  return sSel.size === ans.size && [...sSel].every(k => ans.has(k));
+}
+function sCheck() {
+  if (!sCur || sChecked || sMode !== "mc" || !sReady(sCur)) return;
+  sChecked = true;
+  const ok = sRight(sCur);
+  sRound.all++; if (ok) sRound.right++;
+  sRecord(sCur, ok);
+  renderStudy();
+}
+function sPick(k) {  // a click or key 1-4
+  if (!sCur || sChecked || sMode !== "mc") return;
+  const f = sFmtOf(sCur);
+  if (f === "single") { sSel = new Set([k]); return sCheck(); }
+  if (f === "multi") { if (sSel.has(k)) sSel.delete(k); else sSel.add(k); }
+  else sTF[k] = sTF[k] !== true;  // the key switches true / false
+  renderStudy();
+}
+function sOptsHtml(c) {
+  const f = sFmtOf(c), ans = new Set(c.answers), L4 = "ABCD", done = sChecked;
+  let h = f === "kprim"
+    ? `<div class="opts">${c.options.map((o, k) => `<div class="kp ${done ? (sTF[k] === ans.has(k) ? "right" : "wrong") : ""}"><span class="k">${k + 1}</span><span class="st">${esc(o)}</span>
+        ${done ? `<span class="sol">${ans.has(k) ? "true" : "false"}</span>` : ""}<span class="tfb"><button data-stf="${k}" data-v="1" aria-pressed="${sTF[k] === true}" ${done ? "disabled" : ""}>true</button><button data-stf="${k}" data-v="0" aria-pressed="${sTF[k] === false}" ${done ? "disabled" : ""}>false</button></span></div>`).join("")}</div>`
+    : `<div class="opts">${c.options.map((o, k) => `<button data-sopt="${k}" ${done ? "disabled" : ""} class="${done ? (ans.has(k) ? "right" : sSel.has(k) ? "wrong" : "") : sSel.has(k) ? "sel" : ""}"><span class="k">${f === "multi" ? (sSel.has(k) ? "☑" : "☐") + " " : ""}${L4[k]}</span><span>${esc(o)}</span></button>`).join("")}</div>`;
+  if (!done) return h;
+  const ok = sRight(c);
+  const right = f === "kprim" ? `${sTF.filter((v, k) => v === ans.has(k)).length} of 4 right`
+    : c.answers.length === 1 ? `${L4[c.answers[0]]} is right` : `right are ${c.answers.map(k => L4[k]).join(", ")}`;
+  return h + `<div class="verdict ${ok ? "ok" : "no"}">${ok ? "✔ Right" : "✘ Not quite: " + right}</div>${c.why ? `<div class="fa">${esc(c.why)}</div>` : ""}`;
+}
+function sSolution(c, sep) {
+  const ans = new Set(c.answers);
+  return c.options.map((o, k) => sFmtOf(c) === "kprim" ? `${k + 1}. ${o}: ${ans.has(k) ? "true" : "false"}` : `${"ABCD"[k]}) ${o}${ans.has(k) ? " ✔" : ""}`).join(sep);
+}
+function sApply(r) {
+  S_ITEMS.cards = r.cards || []; S_ITEMS.mc = r.quiz || [];
+  sStale = r.stale || {}; sJobs = r.jobs || {};
+  sProgress = { ...sProgress, ...(r.progress || {}) };
+}
+async function openStudy() {
+  if (!sLoaded && serverOK) {
+    try {
+      sApply(await api("GET", "/api/study"));
+      sLoaded = true;
+      if (Object.values(sJobs).some(j => j && j.state === "running")) sWatch();
+    } catch (e) {}
+  }
+  if (!sCur) sBuild();
+  renderStudy();
+}
+async function sWrite(confirmed) {
+  const kind = S_KIND[sMode];
+  try {
+    const body = { kind, confirm_online: confirmed };
+    if (kind === "quiz" && sFmt) body.format = sFmt;
+    const r = await api("POST", "/api/study", body);
+    if (r.needs_confirm) {
+      const cost = r.cost_usd != null ? ` About $${r.cost_usd.toFixed(2)}.` : "";
+      $("#sgen").innerHTML = `Write the ${S_WHAT[sMode][2]} with ${esc(r.label)} <span class="tag on">online</span>? Only the lesson's text is sent.${cost}
+        <button class="btn primary" id="sgenyes">Write them</button> <button class="btn" id="sgenno">Cancel</button>`;
+      $("#sgenyes").onclick = () => sWrite(true);
+      $("#sgenno").onclick = renderStudy;
+      return;
+    }
+    sApply(r); renderStudy(); sWatch();
+  } catch (e) { toast("Couldn't write them: " + e.message); }
+}
+function sWatch() {
+  clearInterval(sPoll);
+  sPoll = setInterval(async () => {
+    try {
+      const before = JSON.stringify(sJobs);
+      const r = await api("GET", "/api/study");
+      sApply(r);
+      if (JSON.stringify(sJobs) !== before) {
+        const job = sJobs[S_KIND[sMode]];
+        if (job && job.state === "done") toast(`${job.n} ${S_WHAT[sMode][2]} written`);
+        sBuild();
+      }
+      if (!Object.values(sJobs).some(j => j && j.state === "running")) clearInterval(sPoll);
+      if (!$("#tab-study").classList.contains("hidden")) renderStudy();
+    } catch (e) { clearInterval(sPoll); }
+  }, 3000);
+}
+/* the moment: play it in this page's player, and show the lecture's words from there */
+function sRef(t) {
+  const lines = [];
+  for (const s of allSegs) if (s.start >= t - 1 && s.start <= t + 40 && lines.length < 6) lines.push(s);
+  return `<div class="sref"><div class="srefh">From the lecture at ${fmt(t)}
+      ${L.media ? `<button class="btn" data-splay="${t}">▶ Play it</button>` : ""}<button class="jumpq" data-sjump="${t}">Show in transcript</button></div>
+    <div class="sreft">${lines.map(s => `<p data-splay="${s.start}"><time>${fmt(s.start)}</time>${esc(s.text)}</p>`).join("") || `<p class="muted">No speech at this moment.</p>`}</div></div>`;
+}
+function renderStudy() {
+  const now = Date.now(), items = S_ITEMS[sMode], what = S_WHAT[sMode];
+  const job = sJobs[S_KIND[sMode]], running = job && job.state === "running";
+  let h = `<div class="smode"><button data-smode="cards" aria-pressed="${sMode === "cards"}">Flash cards</button><button data-smode="mc" aria-pressed="${sMode === "mc"}">Multiple choice</button></div>`
+    + (sMode === "mc" && serverOK ? ` <label class="sfmt">New questions: <select data-sfmt>${[["", "as in Settings"], ["multi", "mixed: one or more correct"], ["single", "exactly one correct"], ["kprim", "true/false per statement"]]
+      .map(([v, t]) => `<option value="${v}" ${v === sFmt ? "selected" : ""}>${t}</option>`).join("")}</select></label>` : "");
+  h += `<div id="sgen">${running ? `<p class="gen thinking">Writing ${what[2]} (${esc(job.provider || "model")}): this takes a few minutes…</p>`
+    : job && job.state === "failed" ? `<p class="gen"><span class="err">Couldn't write them: ${esc(job.error)}</span> <button class="btn" data-swrite>Try again</button></p>` : ""}</div>`;
+  if (!items.length) {
+    h += `<p class="sempty">No ${what[2]} for this lesson yet. A model writes them from the lecture, each linked to its moment.</p>`
+      + (running ? "" : serverOK ? `<button class="btn primary" data-swrite>${what[1]}</button>`
+        : `<p class="muted">Open the lesson with AfterClass to write them, or run <code>afterclass study${sMode === "mc" ? " --quiz" : ""} '&lt;this folder&gt;'</code>.</p>`);
+    $("#tab-study").innerHTML = h;
+    return;
+  }
+  const due = items.filter(c => sProgress[c.id] && sProgress[c.id].due <= now).length;
+  const fresh = items.filter(c => !sProgress[c.id]).length;
+  const known = items.filter(c => sProgress[c.id] && sProgress[c.id].box >= 3).length;
+  h += `<div class="sstats"><span><b>${due}</b> due</span><span><b>${fresh}</b> new</span><span><b>${known}</b> known well</span>`
+    + (sMode === "mc" && sRound.all ? `<span><b>${Math.round(100 * sRound.right / sRound.all)}%</b> right (${sRound.right}/${sRound.all})</span>` : "")
+    + `<span><b>${items.length}</b> ${what[0]}</span></div>`;
+  if (sCur) {
+    const c = sCur, p = sProgress[c.id];
+    const more = `<span class="muted" style="margin-left:auto; font-size:12px">${sQueue.length} more</span>`;
+    h += `<div class="fc"><div class="fk">${sMode === "mc" ? S_FMT[sFmtOf(c)] : esc(c.kind)}${c.src ? `<span class="srctag">${c.src === "slide" ? "📄 on the slides" : "🎙 said in the lecture"}</span>` : ""}<span class="boxes" title="how well you know it">${[1, 2, 3, 4, 5].map(b => `<i class="${p && p.box >= b ? "f" : ""}"></i>`).join("")}</span></div>
+      <div class="fq">${esc(c.q)}</div>`;
+    if (sMode === "mc") {
+      const f = sFmtOf(c);
+      h += sOptsHtml(c) + (sChecked ? sRef(c.t) : "")
+        + `<div class="row">${sChecked ? `<button class="btn primary" data-snext>Next <kbd>Enter</kbd></button>`
+          : f === "single" ? `<span class="muted" style="font-size:12px">Pick an answer: <kbd>1</kbd>–<kbd>4</kbd></span>`
+          : `<button class="btn primary" data-scheck ${sReady(c) ? "" : "disabled"}>Check <kbd>Enter</kbd></button><span class="muted" style="font-size:12px">${f === "multi" ? "Pick every correct one" : "True or false each (<kbd>1</kbd>–<kbd>4</kbd> switch)"}</span>`}${more}</div></div>`;
+    } else {
+      h += (sShown ? `<div class="fa">${esc(c.a)}</div>${sRef(c.t)}` : "")
+        + `<div class="row">${sShown
+          ? `<button class="btn again" data-sgrade="0">Again <kbd>1</kbd></button><button class="btn knew" data-sgrade="1">Knew it <kbd>2</kbd></button>`
+          : `<button class="btn primary" data-sshow>Show answer <kbd>Space</kbd></button>`}${more}</div></div>`;
+    }
+  } else {
+    h += `<div class="fc"><p class="sempty">Nothing due right now. 🎉</p><div class="row"><button class="btn" data-spractice>Practice all ${items.length} anyway</button></div></div>`;
+  }
+  h += `<div class="sacts">${serverOK && !running ? `<button class="btn" data-swrite title="Ask the model for new ones">${sStale[S_KIND[sMode]] ? "Rewrite (the lesson changed)" : "Write new " + what[0]}</button>` : ""}
+    <button class="btn" data-sexport>Export for Anki</button></div>
+    <details class="all"><summary>All ${what[0]} (${items.length})</summary>${items.map(c => sMode === "mc"
+      ? `<div class="qrow"><b>${esc(c.q)}</b> <span class="muted">(${S_FMT[sFmtOf(c)]})</span><br>${esc(sSolution(c, "\n")).replace(/\n/g, "<br>")} <button class="jumpq" data-splay="${c.t}">▶ ${fmt(c.t)}</button></div>`
+      : `<div class="qrow"><b>${esc(c.q)}</b>${esc(c.a)} <button class="jumpq" data-splay="${c.t}">▶ ${fmt(c.t)}</button></div>`).join("")}</details>`;
+  $("#tab-study").innerHTML = h;
+}
+$("#tab-study").addEventListener("change", e => {
+  if (e.target.matches("[data-sfmt]")) { sFmt = e.target.value; lsSet("afterclass:qfmt", sFmt); }
+});
+$("#tab-study").addEventListener("click", e => {
+  const b = e.target.closest("button, [data-splay]");
+  if (!b) return;
+  if (b.dataset.smode && b.dataset.smode !== sMode) { sMode = b.dataset.smode; lsSet("afterclass:smode", sMode); sBuild(); renderStudy(); }
+  else if (b.hasAttribute("data-sshow")) { sShown = true; renderStudy(); }
+  else if (b.dataset.sgrade !== undefined) sGrade(b.dataset.sgrade === "1");
+  else if (b.dataset.sopt !== undefined) sPick(+b.dataset.sopt);
+  else if (b.dataset.stf !== undefined) { if (!sChecked) { sTF[+b.dataset.stf] = b.dataset.v === "1"; renderStudy(); } }
+  else if (b.hasAttribute("data-scheck")) sCheck();
+  else if (b.hasAttribute("data-snext")) sNext();
+  else if (b.hasAttribute("data-spractice")) { sQueue = [...S_ITEMS[sMode]].sort(() => Math.random() - .5); sNext(); }
+  else if (b.hasAttribute("data-swrite")) sWrite(false);
+  else if (b.dataset.splay !== undefined) seek(+b.dataset.splay);  // the player is right here: Study stays open
+  else if (b.dataset.sjump !== undefined) { const ci = cardAt(+b.dataset.sjump); if (ci >= 0) goCard(ci, false); }
+  else if (b.hasAttribute("data-sexport")) {
+    const clean = x => String(x).replace(/[\t\n]+/g, " ");
+    const rows = S_ITEMS[sMode].map(c => sMode === "mc"
+      ? `${clean(c.q)} (${S_FMT[sFmtOf(c)]})<br>${c.options.map((o, k) => (sFmtOf(c) === "kprim" ? k + 1 + ". " : "ABCD"[k] + ") ") + clean(o)).join("<br>")}\t${clean(sSolution(c, "<br>"))}<br>${clean(c.why || "")}`
+      : `${clean(c.q)}\t${clean(c.a)}`);
+    const text = ["#separator:tab", `#html:${sMode === "mc"}`, ...rows].join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+    a.download = (title || "lesson").replace(/[^\w\- ]+/g, "").trim() + " " + S_WHAT[sMode][2] + ".txt";
+    a.click();
+    toast("Anki: File → Import, pick the file");
+  }
+});
+// while the Study tab is open: Space / 1 / 2 for cards, 1–4 and Enter for multiple choice (before the player's keys)
+document.addEventListener("keydown", e => {
+  if ($("#tab-study").classList.contains("hidden") || !sCur || e.target.matches("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
+  const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+  if (sMode === "mc") {
+    if (!sChecked && /^[1-4]$/.test(e.key)) { stop(); sPick(+e.key - 1); }
+    else if (!sChecked && e.key === "Enter") { stop(); sCheck(); }
+    else if (sChecked && (e.key === "Enter" || e.key === " ")) { stop(); sNext(); }
+    return;
+  }
+  if (e.key === " " && !sShown) { stop(); sShown = true; renderStudy(); }
+  else if (sShown && (e.key === "1" || e.key === "2")) { stop(); sGrade(e.key === "2"); }
+}, true);
 
 /* ---------- clicks ---------- */
 let current = -1;
@@ -1256,7 +1609,7 @@ const closeChapters = () => $("#chapters").classList.remove("open");
 $$(".seg2 [data-view]").forEach(b => b.onclick = () => { view = b.dataset.view; lsSet("afterclass:view", view); renderTranscript(); if (current >= 0) scrollToCard(current, true); });
 /* ⚙: settings are served by afterclass. Opened as a file, look for a running `afterclass settings` / `afterclass open`. */
 async function openSettings() {
-  if (window.pywebview) { window.pywebview.api.settings(); return; }  // in the Mac app: its settings window
+  if (appApi()) { appApi().settings(); return; }  // in the Mac app (or a course page): its settings window
   if (SERVER && serverOK) { window.open("/settings", "_blank"); return; }
   const btn = $("#settings");
   btn.textContent = "…";
@@ -1277,8 +1630,8 @@ window.addEventListener("pywebviewready", () => {
   if (window.pywebview.api.new_lesson) $("#newlesson").classList.remove("hidden");
   if (window.pywebview.api.reveal) $("#lessonfiles").classList.remove("hidden");
 });
-$("#newlesson").onclick = () => window.pywebview.api.new_lesson();
-$("#lessonfiles").onclick = () => window.pywebview.api.reveal();
+$("#newlesson").onclick = () => appApi().new_lesson();
+$("#lessonfiles").onclick = () => appApi().reveal();
 document.addEventListener("click", e => { if (!e.target.closest("#settings-help")) $("#settings-help").classList.add("hidden"); });
 
 function toggleStar(id) {
@@ -1310,28 +1663,113 @@ function copyLink(t) {
   (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject())
     .then(() => toast("Link copied: " + fmt(t)), () => { history.replaceState(null, "", "#t=" + fmt(t)); toast("Link is in the address bar"); });
 }
-function exportNotes() {
-  const lines = [`# ${title}: notes`, ""];
-  let n = 0, lastCh = -1;
-  cards.filter(c => store.stars[c.id] || store.notes[c.id]).forEach(c => {
-    n++;
+/* ---------- export as Markdown: notes, transcript, summary, glossary in one file ---------- */
+const mdLink = t => `[${fmt(t)}](index.html#t=${fmt(t)})`;
+const mdHead = c => `${mdLink(c.start)} ${cardTitle(c)}${c.deck_page ? ` (slide p.${c.deck_page})` : ""}`.trim();
+const noted = () => cards.filter(c => store.stars[c.id] || store.notes[c.id]);
+function mdNotes() {
+  const lines = [];
+  let lastCh = -1;
+  noted().forEach(c => {
     const k = cardChapter[c.id];
-    if (k !== lastCh) { lines.push(`## ${L.chapters[k]?.title || ""}`, ""); lastCh = k; }
-    lines.push(`### ${store.stars[c.id] ? "⭐ " : ""}[${fmt(c.start)}](index.html#t=${fmt(c.start)}) ${cardTitle(c)}${c.deck_page ? ` (slide p.${c.deck_page})` : ""}`.trim());
+    if (k !== lastCh) { lines.push(`### ${L.chapters[k]?.title || ""}`, ""); lastCh = k; }
+    lines.push(`#### ${store.stars[c.id] ? "⭐ " : ""}${mdHead(c)}`);
     if (store.notes[c.id]) lines.push("", store.notes[c.id]);
     const speech = c.segments.map(s => s.text).join(" ");
     if (speech) lines.push("", "> " + (speech.length > 300 ? speech.slice(0, 300) + "…" : speech));
     lines.push("");
   });
-  if (!n) { toast("Star a part or write a note first"); return; }
+  return lines;
+}
+const mdSummary = () => L.ai && L.ai.summary ? [L.ai.summary.trim(), ""] : [];
+const mdGlossary = () => glossary.length ? [...glossary.map(g => `- **${g.term}**: ${g.definition}${cards[g.card] ? ` (${mdLink(cards[g.card].start)})` : ""}`), ""] : [];
+// the full transcript in the layout picked on the page (¶ paragraphs or ▤ blocks), with the page's speaker names
+function mdTranscript() {
+  const lines = [];
+  let lastCh = -1;
+  cards.forEach(c => {
+    const segs = c.segments.filter(s => s.text && s.text.trim());
+    if (!segs.length) return;
+    const k = cardChapter[c.id];
+    if (k !== lastCh) { lines.push(`### ${L.chapters[k]?.title || ""}`, ""); lastCh = k; }
+    lines.push(`#### ${mdHead(c)}`, "");
+    if (view === "blocks") {
+      let last = null;
+      lines.push(segs.map(s => {
+        const id = who(s);
+        const lab = multiSpeaker && id !== last && (last !== null || discussion || id !== "A") ? `**${speakerName(id)}:** ` : "";
+        last = id;
+        return lab + s.text.trim();
+      }).join(" ").replace(/\s+/g, " "), "");
+      return;
+    }
+    let prev = null;
+    paragraphsOf(c).forEach(p => {
+      const text = p.segs.map(j => c.segments[j].text.trim()).join(" ").replace(/\s+/g, " ").trim();
+      if (!text) return;
+      const showWho = multiSpeaker && p.speaker !== prev && (prev !== null || isOther(p.speaker) || discussion);
+      prev = p.speaker;
+      lines.push((showWho ? `**${speakerName(p.speaker)}:** ` : "") + text, "");
+    });
+  });
+  return lines;
+}
+const EXPORTS = [
+  { key: "summary", label: "Summary", md: mdSummary, hint: () => L.ai && L.ai.summary ? "from the AI step" : "build with --ai to get one" },
+  { key: "notes", label: "My notes", md: mdNotes, hint: () => { const n = noted().length; return n ? `${n} part${n > 1 ? "s" : ""} starred or noted` : "star a part or write a note first"; } },
+  { key: "glossary", label: "Glossary", md: mdGlossary, hint: () => glossary.length ? `${glossary.length} term${glossary.length > 1 ? "s" : ""}` : "build with --ai to get one" },
+  { key: "transcript", label: "Transcript", md: mdTranscript, hint: () => view === "blocks" ? "▤ blocks (as on the page)" : "¶ paragraphs (as on the page)" },
+];
+function exportMarkdown(parts) {
+  const lines = [`# ${title}`, ""], done = [];
+  EXPORTS.filter(x => parts[x.key]).forEach(x => {
+    const body = x.md();
+    if (!body.length) return;
+    lines.push(`## ${x.label}`, "", ...body);
+    done.push(x.label.toLowerCase());
+  });
+  if (!done.length) { toast(parts.notes && Object.keys(parts).length === 1 ? "Star a part or write a note first" : "Nothing to export"); return; }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/markdown" }));
-  a.download = `${title.replace(/[\\/:*?"<>|]+/g, "-")} notes.md`;
+  a.download = `${title.replace(/[\\/:*?"<>|]+/g, "-")}${done.length === 1 && done[0] === "my notes" ? " notes" : ""}.md`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  toast(`Exported ${n} part${n > 1 ? "s" : ""}`);
+  toast("Exported " + done.join(", "));
 }
-$("#export").onclick = exportNotes;
+const exportNotes = () => exportMarkdown({ notes: true });
+let exportPick = { notes: true, transcript: true };
+try { exportPick = JSON.parse(lsGet("afterclass:export") || "null") || exportPick; } catch (e) {}
+function exportMenu() {
+  const has = x => x.md().length > 0;
+  $("#export-menu").innerHTML = `<div class="mt">Export as Markdown</div>` + EXPORTS.map(x => {
+    const ok = has(x);
+    return `<label class="${ok ? "" : "off"}"><input type="checkbox" data-exp="${x.key}" ${ok && exportPick[x.key] ? "checked" : ""} ${ok ? "" : "disabled"}>
+      <span>${esc(x.label)}<small>${esc(x.hint())}</small></span></label>`;
+  }).join("") + `<button class="btn" id="export-go">Download .md</button>`;
+  exportGo();
+}
+const exportGo = () => { $("#export-go").disabled = !$$("#export-menu [data-exp]").some(b => b.checked); };
+$("#export").addEventListener("click", e => {
+  e.stopPropagation();
+  const menu = $("#export-menu");
+  if (menu.classList.contains("hidden")) exportMenu();
+  menu.classList.toggle("hidden");
+});
+$("#export-menu").addEventListener("change", e => {
+  if (!e.target.dataset.exp) return;
+  exportPick[e.target.dataset.exp] = e.target.checked;
+  lsSet("afterclass:export", JSON.stringify(exportPick));
+  exportGo();
+});
+$("#export-menu").addEventListener("click", e => {
+  if (e.target.id !== "export-go") return;
+  const parts = {};
+  $$("#export-menu [data-exp]").forEach(b => { if (b.checked) parts[b.dataset.exp] = true; });
+  $("#export-menu").classList.add("hidden");
+  exportMarkdown(parts);
+});
+document.addEventListener("click", e => { if (!e.target.closest("#export-wrap")) $("#export-menu").classList.add("hidden"); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("#export-menu").classList.add("hidden"); });
 
 /* ---------- playback sync ---------- */
 const cardStarts = cards.map(c => c.start ?? 0);
@@ -1375,7 +1813,7 @@ document.addEventListener("keydown", e => {
   const vis = cards.filter(c => c.kind !== "break" && lead[c.id] === c.id && !document.getElementById("t" + c.id)?.classList.contains("hidden")).map(c => c.id);
   const pos = vis.indexOf(lead[current] ?? current);
   switch (e.key) {
-    case "/": e.preventDefault(); $("#q").focus(); $("#q").select(); break;
+    case "/": e.preventDefault(); toggleLane("right", false); showTab("transcript"); $("#q").focus(); $("#q").select(); break;
     case "j": if (vis.length) goCard(vis[Math.min(pos + 1, vis.length - 1)]); break;
     case "k": if (vis.length) goCard(vis[Math.max(pos - 1, 0)]); break;
     case " ": if (L.media) { e.preventDefault(); v.paused ? v.play() : v.pause(); } break;
@@ -1643,7 +2081,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-addai]");
   if (!b) { if (!e.target.closest("#addai-menu")) $("#addai-menu").classList.add("hidden"); return; }
   const [kind, ...rest] = b.dataset.addai.split(":"), value = rest.join(":");
-  if (kind === "open" && window.pywebview) value.startsWith("/settings") ? window.pywebview.api.settings() : window.pywebview.api.open_external(value);  // in the Mac app
+  if (kind === "open" && appApi()) value.startsWith("/settings") ? appApi().settings() : appApi().open_external(value);  // in the Mac app
   else if (kind === "open") window.open(value, "_blank");
   else navigator.clipboard?.writeText(value).then(() => toast("Copied: paste it in Terminal"), () => toast(value));
   $("#addai-menu").classList.add("hidden");

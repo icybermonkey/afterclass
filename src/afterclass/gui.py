@@ -16,7 +16,7 @@ from importlib.resources import files
 from pathlib import Path
 
 from . import APP_NAME, DISPLAY_NAME, config, ui
-from .server import folder_from_url, lesson_folder, running_url, start_in_background
+from .server import folder_from_url, lesson_folder, page_folder, running_url, start_in_background, stop
 from .ui import AfterclassError
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi"}
@@ -161,6 +161,19 @@ def recent_out_dirs():
             depths[i] += 1
 
 
+def remember_course(folder):
+    folder = str(folder)
+    recent = [f for f in _load_state().get("courses", []) if f != folder]
+    _save_state(courses=[folder, *recent][:RECENT_MAX])
+
+
+def recent_courses():
+    """The recent course folders that still have lessons: [{path, title}]."""
+    from .course import Course, is_course
+
+    return [{"path": f, "title": Course(Path(f)).title} for f in _load_state().get("courses", []) if is_course(Path(f))][:8]
+
+
 def recent_lessons():
     """The recent lessons that still exist, most recent first: [{path, name, title}]."""
     out = []
@@ -265,6 +278,8 @@ class Api:
             self._state = "done" if code == 0 else "failed"
             if code == 0:
                 remember_lesson(self._out)
+                if self._windows is not None:
+                    self._windows.lesson_built(self._out)
         self._finished = time.time()
 
     def poll(self, since=0):
@@ -316,20 +331,29 @@ class Api:
 class PageApi:
     """window.pywebview.api.* of a lesson or settings window: what the browser would do with window.open."""
 
-    def __init__(self, windows):
+    def __init__(self, windows, folder=None):
         self._windows = windows
+        self._folder = folder
 
     def settings(self):
         self._windows.show(None)
         return True
 
-    def new_lesson(self):
-        self._windows.show_main()
+    def new_lesson(self, into_course=False):
+        """The new-lesson window; from a course window with the course's folder as the output folder."""
+        self._windows.show_main(self._folder if into_course and self._folder else None)
         return True
 
-    def reveal(self):
-        """The lesson's files in Finder (lesson pages don't know their folder: the window does)."""
-        self._windows.show_files()
+    def reveal(self, name=None):
+        """The lesson's files in Finder (lesson pages don't know their folder: the window does). A course window
+        names the lesson shown in its frame."""
+        from .course import lessons_in
+
+        lesson = next((f for f in lessons_in(self._folder) if f.name == name), None) if self._folder and name else None
+        if lesson is not None:
+            show_files(lesson)
+        else:
+            self._windows.show_files()
         return True
 
     def open_external(self, url):
@@ -378,43 +402,79 @@ class Windows:
             self.main.show()
         return self.main
 
-    def show_main(self):
+    def show_main(self, out_dir=None):
+        if out_dir is not None:
+            remember_out_dir(out_dir)  # the default of a new window, first in the recent folders
+        existing = self.main is not None
         self.main_shown = True
-        self.new_lesson()
+        window = self.new_lesson()
+        if out_dir is not None and existing:
+            window.evaluate_js(f"window.afterclassOutDir && afterclassOutDir({json.dumps(str(out_dir))})")
+
+    def lesson_built(self, folder):
+        """A lesson finished building: a course window of its folder shows it (a new tab)."""
+        with self.lock:
+            page = self.pages.get(Path(folder).resolve().parent)
+        if page is not None:
+            page[0].evaluate_js("window.afterclassRefresh && afterclassRefresh()")
 
     def _main_closed(self):
         self.main, self.main_shown = None, False
 
-    def show(self, folder):
-        """Open (or bring to the front) the window of a lesson folder, or the settings for None."""
+    def show(self, folder, t=None, jump=""):
+        """Open (or bring to the front) the window of a lesson folder (at time t), a course folder (all lessons
+        of a module), or the settings for None."""
+        from .course import course_of
+
         try:
-            key = lesson_folder(folder) if folder is not None else None
+            key = page_folder(folder) if folder is not None else None
         except AfterclassError as e:
             ui.notify(f"{DISPLAY_NAME}: can't open the lesson", str(e), sound="Basso")
             return None
+        course = key is not None and not (key / "data" / "lesson.json").exists()
+        found = course_of(key) if key is not None and not course and key not in self.pages else None
+        if found:  # a lesson of a course opens in its course window, on its tab
+            remember_lesson(key)
+            return self._show_in_course(found[0], key.name, found[1], t)
+        jump = jump or (f"#t={ui.fmt_time(t)}" if t is not None else "")
         with self.lock:
             if key in self.pages:
-                self.pages[key][0].show()
-                return self.pages[key][0]
+                window = self.pages[key][0]
+                window.show()
+                if jump:
+                    window.evaluate_js(f"location.hash = {json.dumps(jump)}")
+                return window
             httpd, url = None, running_url(key) if key else None  # a terminal `afterclass open` serves it already
             if not url:
                 httpd, url = start_in_background(key)
-            window = self.webview.create_window(_title(key), url, js_api=PageApi(self), width=1280, height=820,
+            window = self.webview.create_window(_title(key), url + jump, js_api=PageApi(self, key if course else None),
+                                                width=1100 if course else 1280, height=820,
                                                 min_size=(720, 480), background_color="#151517", text_select=True)
             self.pages[key] = (window, httpd)
-        if key is not None:
+        if key is not None and not course:
             remember_lesson(key)
+        elif course:
+            remember_course(key)
         window.events.shown += lambda: _allow_fullscreen(window)
         window.events.closed += lambda: self._page_closed(key)
         return window
+
+    def _show_in_course(self, course, name, index, t=None):
+        with self.lock:
+            existing = self.pages.get(course)
+        if existing is not None:
+            window = existing[0]
+            window.show()
+            window.evaluate_js(f"window.afterclassOpen && afterclassOpen({json.dumps(name)}, {json.dumps(t)})")
+            return window
+        return self.show(course, jump=f"#L{index + 1}" + (f"&t={ui.fmt_time(t)}" if t is not None else ""))
 
     def _page_closed(self, key):
         with self.lock:
             _, httpd = self.pages.pop(key, (None, None))
             last = not self.pages
         if httpd:
-            httpd.shutdown()
-            httpd.server_close()
+            stop(httpd)  # with the lesson servers a course window started
         if last and self.main is not None and not self.main_shown and not self.reopening:
             # started by a link: the hidden new-lesson window would keep the app running unseen
             if self.api._state == "running":
@@ -432,6 +492,15 @@ class Windows:
             path = Path(res[0])
             self.show(path.parent if path.suffix == ".html" else path)
 
+    def choose_course(self):
+        """File → Open Course…: a folder with the lessons of a module (usually <module>/AfterClass)."""
+        window = self.main if self.main_shown else next((w for w, _ in self.pages.values()), self.main)
+        if window is None:
+            return
+        res = window.create_file_dialog(self.webview.FileDialog.FOLDER)
+        if res:
+            self.show(res[0] if isinstance(res, (list, tuple)) else res)
+
     def front_lesson(self):
         """The folder of the active lesson window, or None."""
         window = self.webview.active_window()
@@ -446,8 +515,8 @@ class Windows:
     def make_document(self):
         """File → Make Lesson a Document: rename the front lesson to .afterclass and reopen it."""
         folder = self.front_lesson()
-        if folder is None or folder.suffix == LESSON_EXT:
-            return
+        if folder is None or folder.suffix == LESSON_EXT or not (folder / "data" / "lesson.json").exists():
+            return  # nothing, already one, or a course window
         target = folder.with_name(folder.name + LESSON_EXT)
         if target.exists():
             ui.notify(f"{DISPLAY_NAME}: can't convert the lesson", f"{target.name} already exists", sound="Basso")
@@ -488,9 +557,12 @@ class Windows:
             return lambda: threading.Thread(target=fn, args=args, daemon=True).start()
 
         recent = [MenuAction(r["title"], later(self.show, r["path"])) for r in recent_lessons()[:8]]
+        courses = [MenuAction(r["title"], later(self.show, r["path"])) for r in recent_courses()]
         return [Menu("File", [MenuAction("New Lesson", later(self.show_main)),
                               MenuAction("Open Lesson…", later(self.choose_lesson)),
                               *([Menu("Open Recent", recent)] if recent else []),
+                              MenuAction("Open Course…", later(self.choose_course)),
+                              *([Menu("Recent Courses", courses)] if courses else []),
                               MenuSeparator(),
                               MenuAction("Show Lesson Files", later(self.show_files)),
                               MenuAction("Make Lesson a Document", later(self.make_document)),
@@ -564,6 +636,10 @@ DIRECT_OBJECT = int.from_bytes(b"----", "big")  # keyDirectObject
 def _title(folder):
     if folder is None:
         return f"{DISPLAY_NAME} · settings"
+    if not (folder / "data" / "lesson.json").exists():
+        from .course import Course
+
+        return f"{Course(folder).title} · all lessons"
     try:
         return json.loads((folder / "data" / "lesson.json").read_text(encoding="utf-8")).get("title") or folder.name
     except (OSError, ValueError):

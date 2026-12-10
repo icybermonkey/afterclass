@@ -23,6 +23,10 @@ DEFAULTS = {
     "transcript_view": "paragraphs",  # paragraphs | blocks
     "ai_provider": "auto",  # auto = local LLM if running, else claude with a key, else claude-code
     "ai_model": "",  # empty = the provider's default
+    "study_provider": "claude-code",  # who writes flash cards and questions ("" = like ai_provider)
+    "study_model": "sonnet",  # flash cards; empty = the provider's default
+    "quiz_model": "opus",  # multiple-choice questions (wrong options that sound right need the stronger model)
+    "quiz_format": "multi",  # multiple-choice questions: multi (mixed: one or more of 4 correct) | single (exactly one) | kprim (true/false each)
     "ask_provider": "auto",
     "ask_model": "",  # empty = the provider's default (or the first loaded local model)
     "local_llm_url": "auto",  # auto = LM Studio, then Ollama; or an OpenAI-compatible base URL
@@ -38,6 +42,8 @@ CHOICES = {
     "speakers": ("lecture", "discussion", "off"),
     "transcript_view": ("paragraphs", "blocks"),
     "ai_provider": ("auto", "local", "claude", "claude-code"),
+    "quiz_format": ("multi", "single", "kprim"),
+    "study_provider": ("", "auto", "local", "claude", "claude-code"),
     "ask_provider": ("auto", "local", "claude", "claude-code"),
     "allow_online": ("off", "ask", "on"),
     "allow_web": ("off", "ask"),
@@ -50,6 +56,20 @@ SUGGESTIONS = {
         ("mlx-community/whisper-large-v3-mlx", "large-v3 · most accurate, about 2× slower"),
         ("mlx-community/whisper-medium-mlx", "medium · faster, less accurate"),
         ("mlx-community/whisper-small-mlx", "small · fastest, least accurate"),
+    ],
+    "quiz_model": [
+        ("", "the provider's default"),
+        ("opus", "opus · Claude Code, best questions"),
+        ("sonnet", "sonnet · Claude Code, faster, uses less of the limit"),
+        ("claude-opus-5-5", "claude-opus-5-5 · Claude API"),
+        ("claude-sonnet-5-5", "claude-sonnet-5-5 · Claude API"),
+    ],
+    "study_model": [
+        ("", "the provider's default"),
+        ("opus", "opus · Claude Code, best questions"),
+        ("sonnet", "sonnet · Claude Code, faster, uses less of the limit"),
+        ("claude-opus-5-5", "claude-opus-5-5 · Claude API"),
+        ("claude-sonnet-5-5", "claude-sonnet-5-5 · Claude API"),
     ],
     "local_llm_url": [
         ("auto", "automatic (LM Studio, then Ollama)"),
@@ -71,6 +91,11 @@ HELP = {
     "transcript_view": "Default transcript view on the page",
     "ai_provider": "Model for the --ai study extras",
     "ai_model": "Model name for --ai (empty = provider default)",
+    "study_provider": "Who writes flash cards and multiple-choice questions (the Write buttons and `afterclass study`)",
+    "study_model": "Model for flash cards (empty = the provider's default)",
+    "quiz_model": "Model for multiple-choice questions (empty = the provider's default). Opus writes the "
+                  "most exam-like ones: options of even length, wrong answers that sound right",
+    "quiz_format": "Multiple-choice questions the model writes, unless you pick another format when writing them",
     "ask_provider": "Model for the Ask box under the video",
     "ask_model": "Model name for Ask (empty = default; also set from the picker in the Ask box)",
     "local_llm_url": "Local AI server (auto = LM Studio, then Ollama)",

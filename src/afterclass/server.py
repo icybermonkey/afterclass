@@ -63,9 +63,16 @@ def clean_notes(data):
 
 class App:
     def __init__(self, folder=None):
+        from .course import Course, is_course
+
         self.folder = Path(folder).resolve() if folder else None
         self.lock = threading.Lock()
         self._lesson = (None, None)
+        # A course folder (all lessons of a module) instead of one lesson
+        self.course = Course(self.folder) if self.folder and is_course(self.folder) else None
+        self.jobs = {}  # course: study cards being written, per lesson name
+        self.lesson_servers = {}  # course: lesson folder -> (server or None, page URL), shown in the course's frame
+        self.servers_lock = threading.Lock()
 
     def lesson(self):
         path = self.folder / "data" / "lesson.json"
@@ -178,23 +185,13 @@ def speakers_payload(app, action, body):
     raise KeyError(f"unknown speaker action {action}")
 
 
-def ask_payload(app, body):
-    from . import ask
-    from .ai import cancel
+def ask_provider(mode, body):
+    """(provider or None, model) for an Ask in this mode, or ({needs_confirm…}, None) when the page has to ask
+    before going online. mode: search (no model) | lesson (local first, online per the settings) |
+    general / web (always online, always started by a click)."""
     from .ai.registry import PROVIDERS, is_online, pick
 
-    question = str(body.get("question", "")).strip()[:2000]
-    if not question:
-        raise ValueError("empty question")
-    mode = body.get("mode", "lesson")
-    if mode not in ("lesson", "general", "web", "search"):
-        raise ValueError("unknown mode")
-    t = body.get("t")
-    t = float(t) if isinstance(t, (int, float)) else None
     cfg = config.load()
-    # speakers renamed and corrected on the page, so "what did Mia propose?" works
-    lesson = {**app.lesson(), "speaker_corrections": read_json(app.notes_path, {})}
-
     provider = None
     if mode == "search":
         pass
@@ -204,7 +201,7 @@ def ask_payload(app, body):
             if cfg["allow_online"] == "off":
                 provider = None  # offline search only
             elif cfg["allow_online"] == "ask" and not body.get("confirm_online"):
-                return {"needs_confirm": True, "provider": provider.name, "label": provider.label}
+                return {"needs_confirm": True, "provider": provider.name, "label": provider.label}, None
     else:  # general knowledge or web: always an online model, always started by a click in the page
         if cfg["allow_online"] == "off":
             raise PermissionError("online answers are turned off in the settings")
@@ -223,6 +220,39 @@ def ask_payload(app, body):
     # The model picked in the Ask box (ask_model) belongs to the provider picked there (ask_provider)
     model = (cfg["ask_model"] if provider and provider.name == cfg["ask_provider"] else "") or (
         provider.default_model if provider else "")
+    return provider, model
+
+
+def _question(body, modes):
+    question = str(body.get("question", "")).strip()[:2000]
+    if not question:
+        raise ValueError("empty question")
+    mode = body.get("mode", "lesson")
+    if mode not in modes:
+        raise ValueError("unknown mode")
+    return question, mode
+
+
+def _remember(path, lock, entry):
+    with lock:
+        chat = read_json(path, [])
+        chat = (chat + [entry])[-200:]
+        atomic_write(path, json.dumps(chat, ensure_ascii=False, indent=1))
+
+
+def ask_payload(app, body):
+    from . import ask
+    from .ai import cancel
+    from .ai.registry import is_online
+
+    question, mode = _question(body, ("lesson", "general", "web", "search"))
+    t = body.get("t")
+    t = float(t) if isinstance(t, (int, float)) else None
+    # speakers renamed and corrected on the page, so "what did Mia propose?" works
+    lesson = {**app.lesson(), "speaker_corrections": read_json(app.notes_path, {})}
+    provider, model = ask_provider(mode, body)
+    if isinstance(provider, dict):
+        return provider  # needs a click before going online
     try:
         with cancel.asking(str(body.get("id") or "")[:64]):
             result = ask.answer(lesson, question, provider, model, t, "lesson" if mode == "search" else mode)
@@ -232,11 +262,134 @@ def ask_payload(app, body):
     result["online"] = bool(provider and is_online(provider))
     entry = {"q": question, **{k: result.get(k) for k in ("answer", "main_time", "sources", "in_lesson", "provider",
                                                            "model", "mode", "online")}}
-    with app.lock:
-        chat = read_json(app.chat_path, [])
-        chat = (chat + [entry])[-200:]
-        atomic_write(app.chat_path, json.dumps(chat, ensure_ascii=False, indent=1))
+    _remember(app.chat_path, app.lock, entry)
     return result
+
+
+# --- the course page (all lessons of a module) ---------------------------------------------
+
+
+def course_ask_payload(app, body):
+    from .ai import cancel
+    from .ai.registry import is_online
+
+    question, mode = _question(body, ("lesson", "general", "search"))
+    provider, model = ask_provider(mode, body)
+    if isinstance(provider, dict):
+        return provider
+    try:
+        with cancel.asking(str(body.get("id") or "")[:64]):
+            result = app.course.answer(question, provider, model, "lesson" if mode == "search" else mode)
+    except cancel.Cancelled:
+        return {"cancelled": True}
+    result["mode"] = mode
+    result["online"] = bool(provider and is_online(provider))
+    if provider is not None:
+        _remember(app.course.chat_path, app.lock,
+                  {"q": question, **{k: result.get(k) for k in ("answer", "main", "sources", "in_course", "provider",
+                                                                "model", "mode", "online")}})
+    return result
+
+
+def course_lesson(app, body):
+    """The lesson folder a course request names (by folder name)."""
+    name = str(body.get("lesson") or "")
+    for L in app.course.lessons():
+        if L["name"] == name:
+            return L
+    raise KeyError(f"no lesson {name!r} in this course")
+
+
+def study_payload(app, body):
+    """Course page: study cards for one of its lessons (see start_study)."""
+    L = course_lesson(app, body)
+    return start_study(app, L["folder"], L["lesson"], body, after=app.course.write_page)
+
+
+def lesson_study(app):
+    """Lesson page: its flash cards and multiple-choice questions, how well you know them, and running jobs."""
+    from .steps import study
+
+    lesson, name = app.lesson(), app.folder.name
+    return {"cards": study.cards_for(app.folder), "quiz": study.quiz_for(app.folder),
+            "progress": study.load_progress(app.folder),
+            "jobs": {k: app.jobs.get(f"{name}:{k}") for k in ("cards", "quiz")},
+            "stale": {k: study.stale(app.folder, lesson, k) for k in ("cards", "quiz")}}
+
+
+def start_study(app, folder, lesson, body, after=None):
+    """Write flash cards (body kind "cards") or multiple-choice questions (kind "quiz") for a lesson in the
+    background (it takes minutes); the page polls for the job, kept under "<lesson>:<kind>". Online models need
+    a click that confirms it (with the cost for the API). after(): runs when it worked."""
+    from .ai.registry import is_online, pick
+    from .steps import study
+
+    kind = body.get("kind", "cards")
+    if kind not in ("cards", "quiz"):
+        raise ValueError("kind must be cards or quiz")
+    fmt = body.get("format") or config.load()["quiz_format"]
+    if fmt not in study.QUIZ_FORMATS:
+        raise ValueError(f"format must be one of {', '.join(study.QUIZ_FORMATS)}")
+    L = {"name": f"{folder.name}:{kind}", "folder": folder, "lesson": lesson}
+    cfg = config.load()
+    provider = pick(cfg["study_provider"] or cfg["ai_provider"])
+    ok, why = provider.available()
+    if not ok:
+        raise AfterclassError(why)
+    own = cfg["quiz_model"] if kind == "quiz" else cfg["study_model"]
+    model = (own if cfg["study_provider"] else cfg["ai_model"]) or provider.default_model
+    if is_online(provider) and not body.get("confirm_online"):
+        est = study.estimate(provider, L["lesson"], model, kind, fmt)
+        return {"needs_confirm": True, "provider": provider.name, "label": provider.label,
+                "cost_usd": est.cost_usd if est else None}
+    with app.lock:
+        if app.jobs.get(L["name"], {}).get("state") == "running":
+            return {"jobs": app.jobs}
+        app.jobs[L["name"]] = {"state": "running", "provider": provider.label}
+
+    def work():
+        try:
+            cards, _ = study.run(L["folder"], provider, model, kind, fmt)
+            job = {"state": "done", "n": len(cards)}
+        except Exception as e:  # reported on the page
+            job = {"state": "failed", "error": str(e)[:300]}
+        if after and job["state"] == "done":
+            try:
+                after()  # before "done": the page reloads what this wrote
+            except (OSError, ValueError):
+                pass
+        with app.lock:
+            app.jobs[L["name"]] = job
+
+    threading.Thread(target=work, daemon=True).start()
+    return {"jobs": app.jobs}
+
+
+def open_lesson_server(app, folder, t=None):
+    """A lesson shown inside the course page: its own server (same code as `afterclass open`) on a thread of
+    this process, kept until the course stops. Reuses a server that already serves it. Returns {"url"}."""
+    with app.servers_lock:
+        httpd, url = app.lesson_servers.get(folder, (None, None))
+        if not url:
+            url = running_url(folder)
+            if not url:
+                httpd, url = start_in_background(folder)
+            app.lesson_servers[folder] = (httpd, url)
+    return {"url": url + (f"#t={ui.fmt_time(t)}" if t is not None else "")}
+
+
+def stop(httpd, shutdown=True):
+    """Stop a server and the lesson servers its course started."""
+    app = httpd.RequestHandlerClass.app
+    with app.servers_lock:
+        servers, app.lesson_servers = list(app.lesson_servers.values()), {}
+    for lesson_httpd, _ in servers:
+        if lesson_httpd is not None:
+            lesson_httpd.shutdown()
+            lesson_httpd.server_close()
+    if shutdown:
+        httpd.shutdown()
+    httpd.server_close()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -336,6 +489,18 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.app.folder is None:
             return self._json({"error": "not found"}, 404)
+        if self.app.course is not None:  # the course page, always fresh; the lessons open in their own servers
+            if urlpath not in ("/", "/index.html"):
+                media = self._course_media(urlpath)  # a lesson's video, for the study views' inline player
+                return self._file(media) if media else self._json({"error": "not found"}, 404)
+            page = self.app.course.page().encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(page)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(page)
+            return
         rel = posixpath.normpath(urllib.parse.unquote(urlpath)).lstrip("/") or "index.html"
         if rel.startswith("..") or "/../" in f"/{rel}/" or rel.split("/")[0] in ("notes",):
             return self._json({"error": "not found"}, 404)
@@ -343,6 +508,64 @@ class Handler(BaseHTTPRequestHandler):
         if not path.is_file():
             return self._json({"error": "not found"}, 404)
         self._file(path)
+
+    def _study_api(self, method, path):
+        """The lesson page's Study tab."""
+        from .steps import study
+        from .steps.render import refresh
+
+        app = self.app
+        if path == "/api/study" and method == "GET":
+            return self._json(lesson_study(app))
+        if path == "/api/study" and method == "POST":
+            r = start_study(app, app.folder, app.lesson(), self._body(), after=lambda: refresh(app.folder))
+            return self._json(r if r.get("needs_confirm") else lesson_study(app))
+        if path == "/api/study/progress" and method == "PUT":
+            with app.lock:
+                return self._json({"progress": study.save_progress(app.folder, self._body())})
+        return self._json({"error": "not found"}, 404)
+
+    def _course_media(self, urlpath):
+        """A lesson's video (/<lesson folder>/media/<file>) or slide image (/<lesson>/slides|deck/<file>.jpg|png)
+        in this course, or None. Nothing else of the lessons is served."""
+        from .course import lessons_in
+
+        parts = urllib.parse.unquote(urlpath).lstrip("/").split("/")
+        if len(parts) != 3 or parts[1] not in ("media", "slides", "deck") or parts[2] in ("", ".", ".."):
+            return None
+        if parts[1] != "media" and not parts[2].lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+            return None
+        lesson = next((f for f in lessons_in(self.app.folder) if f.name == parts[0]), None)
+        if lesson is None:
+            return None
+        path = lesson / parts[1] / parts[2]  # a symlinked video (--link) is followed, like `afterclass open` does
+        return path if path.is_file() else None
+
+    def _course_api(self, method, path):
+        app = self.app
+        if path == "/api/course" and method == "GET":
+            return self._json(app.course.payload())
+        if path == "/api/course/ask" and method == "POST":
+            return self._json(course_ask_payload(app, self._body()))
+        if path == "/api/course/chat" and method == "DELETE":
+            with app.lock:
+                atomic_write(app.course.chat_path, "[]")
+            return self._json({"ok": True})
+        if path == "/api/course/progress" and method == "PUT":
+            progress = self._body()
+            with app.lock:
+                app.course.save_progress(progress)
+            return self._json({"ok": True})
+        if path == "/api/course/study" and method == "POST":
+            return self._json(study_payload(app, self._body()))
+        if path == "/api/course/jobs" and method == "GET":
+            return self._json({"jobs": app.jobs})
+        if path == "/api/course/open" and method == "POST":
+            body = self._body()
+            t = body.get("t")
+            t = float(t) if isinstance(t, (int, float)) else None
+            return self._json(open_lesson_server(app, course_lesson(app, body)["folder"], t))
+        return self._json({"error": "not found"}, 404)
 
     # --- routing ------------------------------------------------------------
 
@@ -388,17 +611,21 @@ class Handler(BaseHTTPRequestHandler):
 
                 data = {"settings": config.load(), "providers": providers_status(), "local_apps": apps_brief(),
                         "server": True}
-                if app.folder:
+                if app.course is not None:
+                    data["progress"] = app.course.progress()
+                    data["chat"] = read_json(app.course.chat_path, [])
+                    data["jobs"] = app.jobs
+                elif app.folder:
                     data["notes"] = read_json(app.notes_path, {})
                     data["chat"] = read_json(app.chat_path, [])
                 return self._json(data)
-            if path == "/api/notes" and method == "PUT" and app.folder:
+            if path == "/api/notes" and method == "PUT" and app.folder and app.course is None:
                 notes = clean_notes(self._body())
                 with app.lock:
                     atomic_write(app.notes_path, json.dumps(notes, ensure_ascii=False, indent=1))
                     learn_voices(app.folder, notes)
                 return self._json({"ok": True})
-            if path == "/api/chat" and method == "DELETE" and app.folder:
+            if path == "/api/chat" and method == "DELETE" and app.folder and app.course is None:
                 with app.lock:
                     atomic_write(app.chat_path, "[]")
                 return self._json({"ok": True})
@@ -454,9 +681,13 @@ class Handler(BaseHTTPRequestHandler):
                 from .ai.cancel import cancel
 
                 return self._json({"stopped": cancel(str(self._body().get("id") or ""))})
-            if path == "/api/ask" and method == "POST" and app.folder:
+            if path.startswith("/api/course") and app.course is not None:
+                return self._course_api(method, path)
+            if path == "/api/ask" and method == "POST" and app.folder and app.course is None:
                 return self._json(ask_payload(app, self._body()))
-            if path.startswith("/api/speakers/") and method == "POST" and app.folder:
+            if path.startswith("/api/study") and app.folder and app.course is None:
+                return self._study_api(method, path)
+            if path.startswith("/api/speakers/") and method == "POST" and app.folder and app.course is None:
                 return self._json(speakers_payload(app, path.rsplit("/", 1)[-1], self._body()))
             return self._json({"error": "not found"}, 404)
         except PermissionError as e:
@@ -479,14 +710,19 @@ def free_port(start=BASE_PORT, tries=50):
 
 
 def make_server(folder=None, port=None):
-    if folder is not None:
+    app = App(folder)
+    if app.course is not None:
+        try:
+            app.course.write_page()  # the folder's index.html (for file://) shows the current lessons
+        except OSError as e:
+            ui.warn(f"couldn't write the course page into the folder: {e}")
+    elif folder is not None:
         from .steps.render import refresh
 
         try:
             refresh(Path(folder))  # a lesson built by an older afterclass gets the current page
         except (OSError, ValueError) as e:
             ui.warn(f"kept the old page, couldn't refresh it: {e}")
-    app = App(folder)
     handler = type("AfterclassHandler", (Handler,), {"app": app})
     try:
         return ThreadingHTTPServer(("127.0.0.1", port if port is not None else free_port()), handler)
@@ -518,6 +754,14 @@ def lesson_folder(folder):
     return folder
 
 
+def page_folder(folder):
+    """A lesson folder or a course folder (a module's AfterClass folder with its lessons), resolved."""
+    from .course import is_course
+
+    path = Path(folder).expanduser().resolve()
+    return path if is_course(path) else lesson_folder(path)
+
+
 def start_in_background(folder=None):
     """Serve on a daemon thread (the Mac app's windows). Returns (server, page URL)."""
     from .setup_ai import autostart
@@ -528,33 +772,43 @@ def start_in_background(folder=None):
     return httpd, f"http://127.0.0.1:{httpd.server_address[1]}/" + ("index.html" if folder else "")
 
 
-def serve(folder=None, port=None, browser=True):
+def serve(folder=None, port=None, browser=True, alone=False):
+    """alone: a lesson of a course opens on its own instead of inside its course."""
+    jump = ""
     if folder is not None:
-        folder = lesson_folder(folder)
+        folder = page_folder(folder)
+        from .course import course_of
+
+        found = None if alone else course_of(folder)
+        if found:
+            ui.info(f"{folder.name} is part of the course in {found[0]}: opening it there (--alone: just the lesson)")
+            folder, jump = found[0], f"#L{found[1] + 1}"
         url = running_url(folder) if port is None else None
         if url:
             ui.info(f"already open: {url}")
             if browser:
-                subprocess.run(["open", url])
+                subprocess.run(["open", url + jump])
             return 0
     httpd = make_server(folder, port)
     port = httpd.server_address[1]
     url = f"http://127.0.0.1:{port}/" + ("index.html" if folder else "")
-    ui.title(f"{APP_NAME} is serving {'the lesson ' + str(folder) if folder else 'the settings'}")
+    what = ("the course " if httpd.RequestHandlerClass.app.course else "the lesson ") + str(folder) if folder else "the settings"
+    ui.title(f"{APP_NAME} is serving {what}")
     ui.info(f"open: {url}")
-    ui.explain("Only this Mac can reach it. Notes are saved in the lesson's notes/ folder. Ctrl+C to stop.")
+    ui.explain("Only this Mac can reach it. Notes are saved in the lesson's notes/ folder"
+               + (", the course's Ask history in .afterclass-course/" if httpd.RequestHandlerClass.app.course else "") + ". Ctrl+C to stop.")
     from .setup_ai import autostart
 
     autostart()
     if browser:
-        subprocess.run(["open", url])
+        subprocess.run(["open", url + jump])
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         print()
         ui.info("stopped")
     finally:
-        httpd.server_close()
+        stop(httpd, shutdown=False)
     return 0
 
 
@@ -580,12 +834,15 @@ def serve_main(argv):
     if argv[0] == "open-url":
         return open_url(argv[1] if len(argv) > 1 else "")
     p = argparse.ArgumentParser(prog=f"{APP_NAME} {argv[0]}")
-    if argv[0] == "open":
-        p.description = "Open a lesson page with notes saved in its folder, settings and Ask."
-        p.add_argument("folder", type=Path, help="the lesson output folder (with index.html)")
+    if argv[0] in ("open", "course"):
+        p.description = ("Open a lesson page with notes saved in its folder, settings and Ask. A folder with several "
+                         "lessons (e.g. <module>/AfterClass) opens the course page: search, Ask, dictionary and study "
+                         "cards across all its lessons.")
+        p.add_argument("folder", type=Path, help="a lesson folder, or a folder of lessons (the course)")
+        p.add_argument("--alone", action="store_true", help="a lesson of a course: open just the lesson, not its course")
     else:
         p.description = "Open the global settings page."
     p.add_argument("--port", type=int, help=f"port (default: the first free one from {BASE_PORT})")
     p.add_argument("--no-browser", action="store_true", help="don't open the browser")
     a = p.parse_args(argv[1:])
-    return serve(getattr(a, "folder", None), a.port, not a.no_browser)
+    return serve(getattr(a, "folder", None), a.port, not a.no_browser, getattr(a, "alone", False))

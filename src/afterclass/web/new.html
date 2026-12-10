@@ -274,6 +274,11 @@ async function poll() {
     }
   }
 }
+// opened from a course ("+ Lesson"): the new lesson goes into the course's folder
+window.afterclassOutDir = path => {
+  setFile("folder", { path });
+  if (api) api.defaults().then(d => renderOutDirs(d.out_dirs || []));
+};
 $("#cancel").onclick = () => api.cancel();
 $("#open").onclick = () => api.open_lesson();
 $("#reveal").onclick = () => api.reveal();

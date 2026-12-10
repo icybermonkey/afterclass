@@ -135,7 +135,7 @@ function toast(msg, bad) { const t = $("#toast"); t.textContent = msg; t.classNa
 const LABELS = {
   language: "Spoken language", threshold: "Slide change sensitivity", whisper_model: "Speech-to-text model",
   media: "Recording → lesson folder", deck_media: "Slides → lesson folder", notify: "Notify when ready", speakers: "Tell speakers apart", remember_voices: "Recognize known voices", transcript_view: "Transcript view",
-  ai_provider: "Model for study extras (--ai)", ai_model: "Model name for --ai", ask_provider: "Model for Ask", ask_model: "Model name for Ask",
+  ai_provider: "Model for study extras (--ai)", ai_model: "Model name for --ai", quiz_format: "Multiple-choice format", study_provider: "Model for flash cards & questions", study_model: "Model for flash cards", quiz_model: "Model for multiple choice", ask_provider: "Model for Ask", ask_model: "Model name for Ask",
   allow_online: "Online answers beyond the lesson", allow_web: "Web search in Ask",
   local_llm_url: "Local AI server", local_llm_model: "Local model", local_autostart: "Start it automatically",
 };
@@ -144,12 +144,15 @@ const OPTION_TEXT = {
   paragraphs: "paragraphs", blocks: "blocks (one per card)", auto: "auto",
   local: "local (offline)", claude: "Claude API (key)", "claude-code": "Claude Code (subscription)",
   off: "off", ask: "ask me each time", on: "allowed",
+  "": "same as for study extras",
+  single: "exactly one correct of 4", multi: "mixed: one or more of 4 correct", kprim: "true/false for each of 4 statements (K-prim)",
   lecture: "lecture (one main speaker)", discussion: "discussion (team work, equal voices)",
 };
 
 const OFF = '<span class="tag off">offline</span>', ON = '<span class="tag on">online</span>';
 function liveTag(key, v) {  // what the current choice means: stays on this Mac, or may go online
-  if (key === "ai_provider" || key === "ask_provider") {
+  if (key === "study_provider" && v === "") return liveTag("ai_provider", S.values.ai_provider);
+  if (key === "ai_provider" || key === "ask_provider" || key === "study_provider") {
     if (v === "local") return OFF;
     if (v === "auto") return `${OFF}<span class="muted" style="font-size:11px"> · falls back to </span>${ON}`;
     return ON;
@@ -203,7 +206,7 @@ function render() {
   $("#voices").innerHTML = !S.voices.length ? "" : `<div class="voices"><span class="muted" style="font-size:13px">Known voices${S.values.remember_voices ? "" : " (not used while off)"}:</span>`
     + S.voices.map(v => `<span class="pill" title="from ${v.lessons} lesson${v.lessons === 1 ? "" : "s"}">${esc(v.name)}<button data-forget="${esc(v.name)}" title="Forget ${esc(v.name)}">×</button></span>`).join("")
     + `<button data-forget="" data-all="1">Forget all</button></div>`;
-  $("#ai").innerHTML = ["ai_provider", "ai_model", "ask_provider", "ask_model", "allow_online", "allow_web"].map(field).join("");
+  $("#ai").innerHTML = ["ai_provider", "ai_model", "study_provider", "study_model", "quiz_model", "quiz_format", "ask_provider", "ask_model", "allow_online", "allow_web"].map(field).join("");
   $("#providers").innerHTML = S.providers.map(p => `<span class="pill ${p.available ? "ok" : "no"}">${p.available ? "✔" : "✗"} ${esc(p.label)}${p.detail ? ": " + esc(p.detail) : ""} ${p.online ? ON : OFF}</span>`).join("");
   $("#local").innerHTML = ["local_autostart", "local_llm_url", "local_llm_model"].map(field).join("");
 

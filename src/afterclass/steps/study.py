@@ -1,0 +1,371 @@
+"""Study material written by a model from one lesson: flash cards (a question, a short answer) and multiple-choice
+questions (4 options, one correct, with an explanation).
+
+Generated once per lesson (`afterclass study <folder>`, the course page or the lesson's Study tab) and cached in
+data/study.json and data/quiz.json, each item linked to the moment of the lecture it comes from. How well you know
+each one is kept in notes/study-progress.json, shared by the lesson page and the course page.
+"""
+
+import hashlib
+import json
+import math
+import random
+import re
+from pathlib import Path
+
+from pydantic import ValidationError
+
+from ..ai.schema import MultiQuizResult, QuizResult, StudyResult, json_schema
+from ..ui import AfterclassError, fmt_time, info
+from .ai import LANG_NAMES
+
+STUDY_FILE = "study.json"  # flash cards
+QUIZ_FILE = "quiz.json"  # multiple-choice questions
+PROGRESS_FILE = "study-progress.json"  # in notes/: how well you know each item (never touched by a rebuild)
+KINDS = ("definition", "concept", "compare", "apply")
+
+SYSTEM = """You write study material for a student preparing for an exam, from one recorded university
+lecture. You get the lecture as numbered cards in time order; each card is one slide or screen with the slide
+text and what was said. Base everything on this material only, never on outside knowledge.
+The SLIDES are the main source: the lecturer hands them out and the exam is built on them. About 80% of what you
+write must test something that is on a slide (source: slide); use the SPEECH for the explanation, examples and
+context of that slide's point. Something only said, not on a slide (source: lecture), only when the lecturer
+stresses it as important or it explains a slide.
+For each item give quote: 3-12 words copied exactly from the SLIDE or SPEECH of its card where it is covered (the
+spoken explanation when there is one), so the student can jump to that moment.
+Write in {language}. Keep technical terms as the lecturer uses them."""
+
+TASK = """Lesson: {title}
+{summary}
+Create {n} flashcards that cover the important points of {scope}, in lecture order. Mix the kinds:
+- definition: "What is X?" for the key terms
+- concept: why or how something works, its purpose, its parts
+- compare: the difference or relation between two things the lecture contrasts
+- apply: a short scenario where the student has to use what was taught
+question: one clear question an exam could ask. answer: 1-4 sentences, the way the lecture explains it,
+with its examples where they help. card: the id of the card where the lecture covers it.
+Skip organisational talk (dates, grading, breaks).
+
+Cards:
+{cards}"""
+
+QUIZ_FORMATS = ("single", "multi", "kprim")  # one correct of 4 | any number of 4 correct | 4 statements true/false
+
+QUIZ_RULES = {
+    "single": """Each question has exactly 4 options and exactly ONE correct option.
+question: the question. options: the 4 options as plain text, without letters. correct: the index (0-3) of the
+correct option. explanation: 1-3 sentences why it is correct, the way the lecture says it.""",
+    "multi": """Each question has exactly 4 options, and one, two, three or all four of them are correct. How many is
+given below for each question: follow it exactly, so a student can't guess from a pattern. Ask "Which of these are
+correct?" or similar, never say how many.
+{counts}
+question: the question. options: the 4 options as plain text, without letters. correct: the indexes (0-3) of
+ALL correct options. explanation: 1-3 sentences why, the way the lecture says it.""",
+    "kprim": """Each question is a short stem with exactly 4 statements, and the student judges each statement true or
+false according to the lecture (K-prim). Any number of them (none to all four) may be true; vary it.
+question: the stem, e.g. "Which statements about X are true?". options: the 4 statements as plain text.
+correct: the indexes (0-3) of the TRUE statements (an empty list if none is true). explanation: 1-3 sentences
+on what is right and wrong, the way the lecture says it.""",
+}
+
+QUIZ_TASK = """Lesson: {title}
+{summary}
+Create {n} multiple-choice exam questions that cover the important points of {scope}, in lecture order.
+{rules}
+- the wrong options are plausible: terms, numbers or ideas from the same lecture that a student could confuse
+- all options are about equally long and specific; no "all of the above", "none of the above" or jokes
+- mix recall (what is X), understanding (why / which is true) and application (a short scenario)
+card: the id of the card where the lecture covers it. Skip organisational talk (dates, grading, breaks).
+
+Cards:
+{cards}"""
+
+def card_lines(lesson, cards=None):
+    """The lecture as text for the prompt (from data/lesson.json)."""
+    lines = []
+    for c in cards if cards is not None else lesson.get("cards", []):
+        if c.get("kind") == "break":
+            continue
+        title = c.get("quick_title") or c.get("title") or ""
+        lines.append(f"[card {c['id']} | {fmt_time(c.get('start') or 0)}] {title}".rstrip())
+        if c.get("text") and c.get("kind") == "slide":
+            lines.append("SLIDE: " + " ".join(c["text"].split())[:1500])
+        speech = " ".join(s["text"] for s in c.get("segments", []))
+        if speech:
+            lines.append("SPEECH: " + speech)
+    return lines
+
+
+def digest(lesson):
+    """Content fingerprint (transcript + slide text), the same one the AI step keeps in data/ai.json."""
+    content = ("\n".join(s["text"] for c in lesson.get("cards", []) for s in c.get("segments", []))
+               + "".join(c.get("text") or "" for c in lesson.get("cards", [])))
+    return hashlib.sha256(content.encode()).hexdigest()[:16]
+
+
+def _split(lesson, limit):
+    """The cards in parts that fit the model's context (one part when it fits or the limit is unknown)."""
+    cards = [c for c in lesson.get("cards", []) if c.get("kind") != "break"]
+    if not limit:
+        return [cards]
+    budget = max(limit - 5000, 2000) * 3  # characters of cards per part
+    sizes = [sum(len(x) for x in card_lines(lesson, [c])) for c in cards]
+    n = max(math.ceil(sum(sizes) / budget), 1)
+    target = sum(sizes) / n
+    parts, current, size = [], [], 0
+    for c, s in zip(cards, sizes):
+        if current and (size + s > budget or size >= target):
+            parts.append(current)
+            current, size = [], 0
+        current.append(c)
+        size += s
+    return parts + ([current] if current else [])
+
+
+def _counts(n):
+    """How many options are correct in each of n several-correct questions: 1-4 equally often, in random order
+    (left to themselves, models make most of them have 3)."""
+    counts = [1 + k % 4 for k in range(n)]
+    random.shuffle(counts)
+    return "Correct options per question, in order: " + ", ".join(f"Q{k + 1}: {c}" for k, c in enumerate(counts))
+
+
+def prompts(lesson, limit=None, kind="cards", fmt="single"):
+    """[(system, prompt, card ids)] for the whole lecture, or one per part when the context is small."""
+    system = SYSTEM.format(language=LANG_NAMES.get(lesson.get("language", "en"), lesson.get("language", "en")))
+    ai = lesson.get("ai") or {}
+    title = ai.get("title") or lesson.get("title") or ""
+    summary = f"Summary: {ai['summary']}\n" if ai.get("summary") else ""
+    task, whole_n, part_n = (QUIZ_TASK, "10-20", "4-8") if kind == "quiz" else (TASK, "15-30", "6-12")
+    parts = _split(lesson, limit)
+    out = []
+    for k, cards in enumerate(parts, 1):
+        whole = len(parts) == 1
+        rules = QUIZ_RULES.get(fmt, "") if kind == "quiz" else ""
+        if "{counts}" in rules:
+            rules = rules.replace("{counts}", _counts(20))
+        prompt = task.format(title=title, summary=summary, n=whole_n if whole else part_n, rules=rules,
+                             scope="the whole lecture" if whole else f"part {k} of {len(parts)} of the lecture",
+                             cards="\n".join(card_lines(lesson, cards)))
+        out.append((system, prompt, {c["id"] for c in cards}))
+    return out
+
+
+def _card(c, starts, ids):
+    """A card id the model named, or the nearest one of its part."""
+    return c if c in starts else min(ids, key=lambda i: abs(i - c), default=0)
+
+
+def _locate(lesson, card, quote, text):
+    """(card, t): the moment an item is said. A slide often stays up for minutes and models sometimes name a
+    neighbouring card, so the speech of the named card and its 2 neighbours on each side is scored by the words
+    it shares with the quote (strongly) and with the item's own text; the best segment wins. A quote that is
+    only on the slide (nothing said matches it) means the moment the slide appears."""
+    from ..ask import words
+
+    cards = [c for c in lesson.get("cards", []) if c.get("kind") != "break"]
+    at = next((k for k, c in enumerate(cards) if c["id"] == card), None)
+    if at is None:
+        return card, 0
+    start = lambda c: c.get("start") or 0  # noqa: E731
+    q, t = set(words(quote)), set(words(text))
+    best, best_score = None, 0.0
+    for k in range(max(at - 2, 0), min(at + 3, len(cards))):
+        segs = cards[k].get("segments", [])
+        def fit(w):
+            return (3 * len(q & w) / len(q) if q else 0) + (len(t & w) / len(t) if t else 0)
+
+        for j, s in enumerate(segs):
+            own = set(words(s["text"]))
+            both = own | set(words(segs[j + 1]["text"])) if j + 1 < len(segs) else own
+            score = fit(own) + 0.3 * (fit(both) - fit(own))  # a quote may run on into the next segment
+            score -= 0.05 * abs(k - at)  # the named card wins a tie
+            if score > best_score:
+                best, best_score = (cards[k]["id"], max(s["start"] - 2, start(cards[k]))), score
+    if q:
+        slide = max(((c, len(q & set(words(c.get("text") or ""))) / len(q))
+                     for c in cards[max(at - 2, 0):at + 3] if c.get("kind") == "slide"), key=lambda x: x[1], default=None)
+        if slide and slide[1] >= 0.6 and best_score < 1.5:  # on a slide, not (clearly) said: when the slide comes up
+            return slide[0]["id"], start(slide[0])
+    if best and best_score >= 0.9:
+        return best
+    return card, start(cards[at])
+
+
+def _src(source):
+    return "lecture" if str(source).lower().startswith(("lecture", "speech", "said")) else "slide"
+
+
+def _cards_from(data, lesson, starts, ids):
+    out = []
+    for c in StudyResult.model_validate(data).cards:
+        q, a = " ".join(c.question.split()), " ".join(c.answer.split())
+        if q and a:
+            card, t = _locate(lesson, _card(c.card, starts, ids), c.quote, q + " " + a)
+            out.append({"q": q[:500], "a": a[:2000], "card": card, "t": t, "src": _src(c.source),
+                        "kind": c.kind if c.kind in KINDS else "concept"})
+    return out
+
+
+def _questions_from(data, lesson, starts, ids, fmt="single"):
+    """Valid questions only (4 different options, the answers in range; single: exactly one, multi: at least
+    one), options shuffled so the right answer isn't always the first. Stored with answers: [indexes]."""
+    out = []
+    result = (QuizResult if fmt == "single" else MultiQuizResult).model_validate(data)
+    for x in result.questions:
+        q = " ".join(x.question.split())
+        options = [" ".join(o.split()) for o in x.options]
+        answers = {x.correct} if fmt == "single" else set(x.correct)
+        if (not q or len(options) != 4 or not all(options) or len({o.lower() for o in options}) != 4
+                or not all(isinstance(a, int) and 0 <= a < 4 for a in answers) or (fmt != "kprim" and not answers)):
+            continue
+        order = list(range(4))
+        random.shuffle(order)
+        why = " ".join(x.explanation.split())[:1000]
+        right = " ".join(options[a] for a in answers)
+        card, t = _locate(lesson, _card(x.card, starts, ids), x.quote, f"{q} {right} {why}")
+        out.append({"q": q[:500], "options": [options[i][:300] for i in order], "format": fmt,
+                    "answers": sorted(order.index(a) for a in answers), "src": _src(x.source),
+                    "why": why, "card": card, "t": t})
+    return out
+
+
+def generate(provider, lesson, model, kind="cards", fmt="single"):
+    """Ask the model for flash cards (kind cards) or multiple-choice questions (kind quiz). Returns (items, meta)."""
+    limit = provider.context_limit(model) if hasattr(provider, "context_limit") else None
+    jobs = prompts(lesson, limit, kind, fmt)
+    if len(jobs) > 1:
+        info(f"the model's context ({limit:,} tokens) is too small for the whole lecture: working in {len(jobs)} parts")
+    starts = {c["id"]: c.get("start") or 0 for c in lesson.get("cards", [])}
+    if kind == "quiz":
+        schema = json_schema(QuizResult if fmt == "single" else MultiQuizResult)
+        parse = lambda data, lesson, starts, ids: _questions_from(data, lesson, starts, ids, fmt)  # noqa: E731
+    else:
+        schema, parse = json_schema(StudyResult), _cards_from
+    items, total_in, total_out, usage = [], 0, 0, None
+    for k, (system, prompt, ids) in enumerate(jobs, 1):
+        if len(jobs) > 1:
+            info(f"part {k}/{len(jobs)}…")
+        data, usage = provider.run(system, prompt, schema, model)
+        total_in += usage.input_tokens
+        total_out += usage.output_tokens
+        try:
+            items += parse(data, lesson, starts, ids)
+        except ValidationError:
+            continue
+    if len(items) < 3:
+        what = "multiple-choice questions" if kind == "quiz" else "study cards"
+        raise AfterclassError(f"the model wrote only {len(items)} usable {what}")
+    meta = {"provider": provider.name, "model": (usage.model if usage else "") or model,
+            "input_tokens": total_in, "output_tokens": total_out, "cost_usd": usage.cost_usd if usage else None}
+    return items, meta
+
+
+def estimate(provider, lesson, model, kind="cards", fmt="single"):
+    """Usage with the cost of an online run (or None), for a confirmation before paid calls."""
+    system, prompt, _ = prompts(lesson, kind=kind, fmt=fmt)[0]
+    return provider.estimate(system, prompt, model)
+
+
+def _file(kind):
+    return QUIZ_FILE if kind == "quiz" else STUDY_FILE
+
+
+def load(folder, kind="cards"):
+    """The cached items of a lesson folder: {"input", "meta", "cards" | "questions"} or None."""
+    key = "questions" if kind == "quiz" else "cards"
+    try:
+        data = json.loads((Path(folder) / "data" / _file(kind)).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) and isinstance(data.get(key), list) else None
+
+
+def card_id(lesson_name, question):
+    """An item's id: stable while the lesson folder and the question stay the same (quiz progress sticks)."""
+    return hashlib.sha1(f"{lesson_name}\n{question}".encode()).hexdigest()[:12]
+
+
+def cards_for(folder):
+    """The lesson's flash cards as the pages show them: [{id, q, a, t, kind}]."""
+    folder = Path(folder)
+    return [{"id": card_id(folder.name, c["q"]), "q": c["q"], "a": c["a"], "t": c.get("t") or 0,
+             "kind": c.get("kind", "concept"), "src": c.get("src", "")} for c in (load(folder) or {}).get("cards", [])]
+
+
+def _answers(x):
+    """The correct indexes of a stored question (questions written before the formats have one "correct")."""
+    return x["answers"] if isinstance(x.get("answers"), list) else [x["correct"]] if isinstance(x.get("correct"), int) else []
+
+
+def quiz_for(folder):
+    """The lesson's multiple-choice questions: [{id, q, options, answers, format, why, t}]."""
+    folder = Path(folder)
+    return [{"id": card_id(folder.name, "mc:" + x["q"]), "q": x["q"], "options": x["options"], "answers": _answers(x),
+             "format": x.get("format") if x.get("format") in QUIZ_FORMATS else "single",
+             "why": x.get("why", ""), "t": x.get("t") or 0, "src": x.get("src", "")} for x in (load(folder, "quiz") or {}).get("questions", [])]
+
+
+def stale(folder, lesson, kind="cards"):
+    """True when the lesson changed since the items were written."""
+    cached = load(folder, kind)
+    return bool(cached) and cached.get("input") != digest(lesson)
+
+
+def clean_progress(data):
+    """{item id: {box: 0-5, due: ms, n: reviews}}."""
+    if not isinstance(data, dict):
+        raise ValueError("progress must be an object")
+    out = {}
+    for k, v in list(data.items())[:20000]:
+        if isinstance(v, dict) and re.fullmatch(r"[0-9a-f]{12}", str(k)):
+            box, due, n = v.get("box", 0), v.get("due", 0), v.get("n", 0)
+            if all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (box, due, n)):
+                out[str(k)] = {"box": int(min(max(box, 0), 5)), "due": float(due), "n": int(max(n, 0))}
+    return out
+
+
+def load_progress(folder):
+    try:
+        return clean_progress(json.loads((Path(folder) / "notes" / PROGRESS_FILE).read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return {}
+
+
+def item_ids(folder):
+    return {c["id"] for c in cards_for(folder)} | {x["id"] for x in quiz_for(folder)}
+
+
+def save_progress(folder, progress):
+    """Keep the progress of this lesson's cards and questions (others are dropped). Writes only when it changed."""
+    from ..server import atomic_write
+
+    ids = item_ids(folder)
+    progress = {k: v for k, v in clean_progress(progress).items() if k in ids}
+    if progress != load_progress(folder):
+        atomic_write(Path(folder) / "notes" / PROGRESS_FILE, json.dumps(progress))
+    return progress
+
+
+def save(folder, lesson, items, meta, kind="cards"):
+    """Cache the items. New questions replace the ones of the same format and keep the others, so a lesson can
+    have e.g. one-correct and true/false questions."""
+    from ..server import atomic_write
+
+    key = "questions" if kind == "quiz" else "cards"
+    if kind == "quiz":
+        formats = {x.get("format", "single") for x in items}
+        kept = [x for x in (load(folder, "quiz") or {}).get("questions", []) if x.get("format", "single") not in formats]
+        items = kept + list(items)
+    atomic_write(Path(folder) / "data" / _file(kind),
+                 json.dumps({"input": digest(lesson), "meta": meta, key: items}, ensure_ascii=False, indent=1))
+
+
+def run(folder, provider, model, kind="cards", fmt="single"):
+    """Generate and cache the cards (or questions in a format) of one lesson folder. Returns (items, meta)."""
+    if fmt not in QUIZ_FORMATS:
+        raise AfterclassError(f"unknown question format {fmt!r}: {', '.join(QUIZ_FORMATS)}")
+    lesson = json.loads((Path(folder) / "data" / "lesson.json").read_text(encoding="utf-8"))
+    items, meta = generate(provider, lesson, model, kind, fmt)
+    save(folder, lesson, items, meta, kind)
+    return items, meta

@@ -42,6 +42,59 @@ class AskAnswer(_Strict):
     in_lesson: bool = Field(description="false if the lesson material does not answer the question")
 
 
+class CourseMoment(_Strict):
+    lesson: int = Field(description="number of the lesson (the L in [L…])")
+    time: float = Field(description="start time (seconds) of the passage in that lesson")
+
+
+class CourseAnswer(_Strict):
+    answer: str = Field(description="your answer in your own words, 2-8 sentences, plain text; name the lessons")
+    main: CourseMoment = Field(description="the single most relevant passage; lesson -1 if none")
+    sources: list[CourseMoment] = Field(description="other passages the answer uses, from any lesson")
+    in_course: bool = Field(description="false if the course material does not answer the question")
+
+
+class StudyCard(_Strict):
+    question: str = Field(description="one clear exam-style question")
+    answer: str = Field(description="1-4 sentences, as the lecture explains it")
+    card: int = Field(description="id of the card where the lecture covers it")
+    kind: str = Field(description="definition | concept | compare | apply")
+    source: str = Field("slide", description="slide: tests something on a slide | lecture: only said, not on a slide")
+    quote: str = Field("", description="3-12 words copied exactly from that card's SLIDE or SPEECH, where it is covered")
+
+
+class StudyResult(_Strict):
+    cards: list[StudyCard]
+
+
+class QuizQuestion(_Strict):
+    question: str
+    options: list[str] = Field(description="exactly 4 options, plain text without letters")
+    correct: int = Field(description="index 0-3 of the one correct option")
+    explanation: str = Field(description="1-3 sentences why it is correct, as the lecture says it")
+    card: int = Field(description="id of the card where the lecture covers it")
+    source: str = Field("slide", description="slide: tests something on a slide | lecture: only said, not on a slide")
+    quote: str = Field("", description="3-12 words copied exactly from that card's SLIDE or SPEECH, where it is covered")
+
+
+class QuizResult(_Strict):
+    questions: list[QuizQuestion]
+
+
+class MultiQuizQuestion(_Strict):
+    question: str
+    options: list[str] = Field(description="exactly 4 options (or statements), plain text without letters")
+    correct: list[int] = Field(description="indexes 0-3 of ALL correct options (true statements)")
+    explanation: str = Field(description="1-3 sentences why, as the lecture says it")
+    card: int = Field(description="id of the card where the lecture covers it")
+    source: str = Field("slide", description="slide: tests something on a slide | lecture: only said, not on a slide")
+    quote: str = Field("", description="3-12 words copied exactly from that card's SLIDE or SPEECH, where it is covered")
+
+
+class MultiQuizResult(_Strict):
+    questions: list[MultiQuizQuestion]
+
+
 def json_schema(model=None):
     """A model (default AiResult) as a self-contained JSON schema ($refs inlined, no titles)."""
     schema = (model or AiResult).model_json_schema()

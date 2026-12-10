@@ -18,7 +18,7 @@ def build_parser():
         prog=APP_NAME,
         description="Turn a lecture recording into a searchable study page: index.html + subfolders.",
         epilog=(f"Also: `{APP_NAME} app` (window to start a lesson), `{APP_NAME} install-app` ({DISPLAY_NAME}.app in /Applications), "
-                f"`{APP_NAME} open <folder>`, `{APP_NAME} enrich <folder>` (AI extras later), `{APP_NAME} convert`, `{APP_NAME} settings`, `{APP_NAME} setup ai`, `{APP_NAME} auth --help`."),
+                f"`{APP_NAME} open <folder>`, `{APP_NAME} enrich <folder>` (AI extras later), `{APP_NAME} course <folder>` (all lessons of a module), `{APP_NAME} study <folder>` (study cards), `{APP_NAME} convert`, `{APP_NAME} settings`, `{APP_NAME} setup ai`, `{APP_NAME} auth --help`."),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("input", type=Path, help="lecture video (.mp4, .mov, …)")
@@ -87,7 +87,9 @@ def main(argv=None):
         if argv[:2] == ["setup", "ai"]:
             from .setup_ai import wizard
             return wizard()
-        if argv and argv[0] in ("open", "settings", "open-url"):
+        if argv and argv[0] == "study":
+            return study_main(argv[1:])
+        if argv and argv[0] in ("open", "course", "settings", "open-url"):
             from .server import serve_main
             return serve_main(argv)
         return run(build_parser().parse_args(argv))
@@ -169,6 +171,7 @@ def run(args):
     print(f"\n{ui.GREEN}{ui.BOLD}Done{ui.RESET} in {steps.elapsed()}: {index}")
     for w in ctx.warnings:
         ui.warn(w)
+    refresh_course(index.parent.parent)
     ui.info(f"open it with notes, settings and Ask: {APP_NAME} open '{index.parent}'")
     ui.info(f"or just the page: open '{index}'")
     if args.open:
@@ -304,6 +307,102 @@ def enrich_main(argv):
                 raise
             ui.warn(f"{folder}: {e}")
             failed += 1
+    return 1 if failed else 0
+
+
+def refresh_course(folder):
+    """A course page already in the lessons' folder shows the new or changed lesson (best effort)."""
+    from .course import PAGE_MARK, Course, is_course
+
+    page = folder / "index.html"
+    try:
+        if page.exists() and PAGE_MARK in page.read_text(encoding="utf-8")[:2000] and is_course(folder):
+            Course(folder).write_page()
+    except (OSError, UnicodeDecodeError, AfterclassError) as e:
+        ui.warn(f"couldn't update the course page: {e}")
+
+
+def study_main(argv):
+    p = argparse.ArgumentParser(prog=f"{APP_NAME} study",
+                                description="Write study cards (exam-style questions with answers) or, with --quiz, multiple-"
+                                            "choice questions for lessons, each linked to its moment in the lecture, "
+                                            "cached in data/study.json and data/quiz.json. A folder of lessons (the "
+                                            "course) does every lesson that has none yet.")
+    p.add_argument("folders", nargs="+", type=Path, help="lesson folders, or a folder of lessons")
+    p.add_argument("--ai", nargs="?", const="default", default="default", metavar="PROVIDER",
+                   help="local, claude-code (subscription) or claude (API key); default: from the settings, local first")
+    p.add_argument("--ai-model", metavar="MODEL", help="model (default: provider's best)")
+    p.add_argument("-y", "--yes", action="store_true", help="don't ask before paid AI calls")
+    p.add_argument("--redo", action="store_true", help="write new ones even if a lesson has some")
+    p.add_argument("--quiz", action="store_true", help="multiple-choice questions (4 options; see --format)")
+    p.add_argument("--cards", action="store_true", help="flash cards (the default; with --quiz: both)")
+    p.add_argument("--format", choices=("single", "multi", "kprim"), metavar="FORMAT",
+                   help="--quiz: multi (mixed: one or more of 4 correct), single (exactly one correct), kprim "
+                        "(true/false for each of 4 statements); default from the settings: multi")
+    a = p.parse_args(argv)
+    from .ai import registry
+    from .course import Course, is_course, lessons_in
+    from .steps import render, study
+
+    cfg = config.load()
+    own = a.ai in (None, "default") and cfg["study_provider"]  # the study setting, unless --ai says otherwise
+    provider = registry.pick(cfg["study_provider"] if own else a.ai if a.ai != "default" else cfg["ai_provider"])
+    ok, why = provider.available()
+    if not ok:
+        raise AfterclassError(why)
+    def model_for(kind):  # --ai-model, else the setting for flash cards or for questions
+        m = a.ai_model or ((cfg["quiz_model"] if kind == "quiz" else cfg["study_model"]) if own else cfg["ai_model"])
+        m = m or provider.default_model
+        return provider.pick_model(m) if provider.name == "local" else m
+
+    kinds = [k for k, on in (("cards", a.cards or not a.quiz), ("quiz", a.quiz)) if on]
+    label = {"cards": "study cards", "quiz": "multiple-choice questions"}
+    jobs, courses = [], []  # (lesson folder, kind)
+    for f in (x.expanduser().resolve() for x in a.folders):
+        if is_course(f):
+            courses.append(f)
+            jobs += [(x, k) for x in lessons_in(f) for k in kinds if a.redo or study.load(x, k) is None]
+        elif (f / "data" / "lesson.json").exists():
+            jobs += [(f, k) for k in kinds]
+        else:
+            raise AfterclassError(f"{f} is not a lesson folder or a folder of lessons")
+    if not jobs:
+        ui.info(f"every lesson has {' and '.join(label[k] for k in kinds)} already (--redo writes new ones)")
+        return 0
+    where = "offline, on this Mac" if not registry.is_online(provider) else "online: only text is sent"
+    ui.title(f"{' and '.join(label[k] for k in kinds)} for {len({f for f, _ in jobs})} lesson(s): "
+             f"{provider.label} ({', '.join(f'{label[k]}: {model_for(k)}' for k in kinds)}), {where}")
+    import json
+
+    failed = 0
+    for f, kind in jobs:
+        ui.info(f"{f.name}: {label[kind]}")
+        lesson = json.loads((f / "data" / "lesson.json").read_text(encoding="utf-8"))
+        fmt = a.format or cfg["quiz_format"]
+        model = model_for(kind)
+        est = study.estimate(provider, lesson, model, kind, fmt)
+        if est and est.cost_usd is not None and not a.yes:
+            ui.kv("estimate", f"{est.input_tokens:,} input tokens → about ${est.cost_usd:.2f} (API, pay per use)")
+            if not sys.stdin.isatty() or input(f"{ui.INDENT}Continue? [y/N] ").strip().lower() not in ("y", "yes"):
+                ui.info("skipped")
+                continue
+        try:
+            items, meta = study.run(f, provider, model, kind, fmt)
+            ui.ok(f"{len(items)} {label[kind]} ({meta['input_tokens']:,} in / {meta['output_tokens']:,} out)")
+            try:
+                render.refresh(f)  # the page embeds them (works from Finder too)
+            except (OSError, ValueError) as e:
+                ui.warn(f"{f.name}: page not refreshed: {e}")
+        except AfterclassError as e:
+            ui.warn(f"{f.name}: {e}")
+            failed += 1
+    lessons = [f for f, _ in jobs]
+    for c in {*courses, *(f.parent for f in lessons)}:
+        if is_course(c):
+            if c in courses:
+                Course(c).write_page()
+            else:
+                refresh_course(c)
     return 1 if failed else 0
 
 

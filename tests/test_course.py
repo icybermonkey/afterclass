@@ -1,0 +1,342 @@
+import re
+import json
+import threading
+import urllib.request
+
+import pytest
+
+from afterclass import course, server
+from afterclass.ai.base import Provider, Usage
+from afterclass.steps import study
+
+from test_server_ask import call, lesson_dict
+
+
+def make_lesson(folder, title, glossary=(), notes=None, text=None):
+    (folder / "data").mkdir(parents=True)
+    (folder / "index.html").write_text("<html>lesson</html>")
+    les = lesson_dict()
+    les["title"] = title
+    if text:
+        les["cards"][1]["segments"][0]["text"] = text
+    les["ai"] = {"title": title, "summary": f"About {title}.", "glossary": list(glossary)}
+    (folder / "data" / "lesson.json").write_text(json.dumps(les))
+    if notes:
+        (folder / "notes").mkdir()
+        (folder / "notes" / "notes.json").write_text(json.dumps(notes))
+    return folder
+
+
+@pytest.fixture
+def course_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("AFTERCLASS_CONFIG", str(tmp_path / "config.toml"))
+    root = tmp_path / "SMF" / "AfterClass"
+    make_lesson(root / "Module 10.afterclass", "Ten", [{"term": "Opaque Predicates", "definition": "known outcome", "card": 1}],
+                text="Risk appetite and opaque predicates again.")
+    make_lesson(root / "Module 2.afterclass", "Two", [{"term": "opaque predicate", "definition": "a branch", "card": 1},
+                                                      {"term": "Virtual Machine (VM)", "definition": "bytecode", "card": 2}],
+                notes={"stars": {"2": True}, "notes": {"1": "exam relevant!"}})
+    (root / "not a lesson").mkdir()
+    return root
+
+
+def test_discovery_and_natural_order(course_dir):
+    assert course.is_course(course_dir) and not course.is_course(course_dir / "Module 2.afterclass")
+    assert [p.name for p in course.lessons_in(course_dir)] == ["Module 2.afterclass", "Module 10.afterclass"]
+    assert course.Course(course_dir).title == "SMF"
+
+
+def test_dictionary_merges_and_finds_mentions(course_dir):
+    d = {e["term"]: e for e in course.Course(course_dir).dictionary()}
+    op = d["opaque predicate"]  # one entry for both spellings, both definitions
+    assert [x["lesson"] for x in op["defs"]] == [0, 1]
+    assert {h["lesson"] for h in op["hits"]} == {0, 1}
+    vm = d["Virtual Machine (VM)"]
+    assert vm["hits"] and vm["hits"][0]["times"][0] == 120
+
+
+def test_search_notes_and_payload(course_dir):
+    c = course.Course(course_dir)
+    hits = c.search("risk appetite")
+    assert hits and hits[0]["lesson"] == 1
+    assert any(h["kind"] == "note" for h in c.search("exam relevant"))
+    notes = c.notes()
+    assert [(n["lesson"], n["card"], n["star"], n["note"]) for n in notes] == [(0, 1, False, "exam relevant!"), (0, 2, True, "")]
+    p = c.payload()
+    assert [x["title"] for x in p["lessons"]] == ["Two", "Ten"] and p["passages"] and p["stop"]
+    assert c.write_page() and course.PAGE_MARK in (course_dir / "index.html").read_text()
+    assert not c.write_page()  # unchanged
+    (course_dir / "index.html").write_text("<html>someone else's page</html>")
+    assert not c.write_page()  # never overwritten
+
+
+class Fake(Provider):
+    name, label, default_model = "fake", "Fake", "m"
+
+    def __init__(self, reply):
+        self.reply, self.prompts, self.systems = reply, [], []
+
+    def available(self):
+        return True, ""
+
+    def run(self, system, prompt, schema, model, web=False):
+        self.prompts.append(prompt)
+        self.systems.append(system)
+        return self.reply, Usage(10, 5, None, "m")
+
+
+def test_study_cards_are_cached_with_times(course_dir):
+    folder = course_dir / "Module 2.afterclass"
+    fake = Fake({"cards": [{"question": f"Q{i}?", "answer": f"A{i}.", "card": i % 4, "kind": "definition"} for i in range(4)]
+                 + [{"question": "Off?", "answer": "x", "card": 99, "kind": "weird"}]})
+    cards, meta = study.run(folder, fake, "m")
+    assert len(cards) == 5 and cards[1]["t"] == 60 and cards[4]["kind"] == "concept" and cards[4]["card"] in range(4)
+    assert "[card 1 | 00:01:00]" in fake.prompts[0]
+    assert study.load(folder)["input"] == study.digest(json.loads((folder / "data" / "lesson.json").read_text()))
+    c = course.Course(course_dir)
+    ids = [x["id"] for x in c.cards()]
+    assert len(ids) == 5 and len(set(ids)) == 5 and c.payload()["lessons"][0]["study"] == 5
+    with pytest.raises(Exception):
+        study.run(folder, Fake({"cards": []}), "m")
+
+
+def test_course_answer_maps_lessons_and_drops_bad_moments(course_dir):
+    c = course.Course(course_dir)
+    fake = Fake({"answer": "Lesson 2 explains it.", "main": {"lesson": 2, "time": 61}, "in_course": True,
+                 "sources": [{"lesson": 1, "time": 121}, {"lesson": 7, "time": 1}, {"lesson": 1, "time": 99999}]})
+    r = c.answer("what is an opaque predicate", fake, "m")
+    assert r["main"]["lesson"] == 1 and r["main"]["t"] == 61 and r["main"]["text"]
+    assert [(s["lesson"], s["t"]) for s in r["sources"]] == [(0, 121)]
+    assert "[L1 |" in fake.prompts[0] and "L2: Ten" in fake.prompts[0]
+    offline = c.answer("opaque predicate", None)
+    assert offline["provider"] is None and offline["main"]
+
+
+def test_clean_progress():
+    assert course.clean_progress({"abcdef012345": {"box": 9, "due": 5, "n": -1}, "x": {"box": 1}, "0123456789ab": "no"}) == {
+        "abcdef012345": {"box": 5, "due": 5.0, "n": 0}}
+    with pytest.raises(ValueError):
+        course.clean_progress([])
+
+
+def test_course_server(course_dir):
+    httpd = server.make_server(course_dir, 0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        status, body, _ = call(base + "/")
+        assert status == 200 and b"afterclass-course" in body and b'"Two"' in body
+        assert call(base + "/Module%202.afterclass/index.html")[0] == 404
+        assert call(base + "/api/notes", "PUT", {})[0] == 404  # lesson routes don't apply to a course
+        r = json.loads(call(base + "/api/course/ask", "POST", {"question": "virtual machines", "mode": "search"})[1])
+        assert r["main"]["t"] in (120, 121) and r["provider"] is None
+        folder = course_dir / "Module 2.afterclass"
+        study.save(folder, json.loads((folder / "data" / "lesson.json").read_text()),
+                   [{"q": "Q?", "a": "A.", "card": 1, "t": 60, "kind": "concept"}], {})
+        cid = study.card_id(folder.name, "Q?")
+        progress = {cid: {"box": 1, "due": 2, "n": 1}, "abcdef012345": {"box": 1, "due": 2, "n": 1}}
+        assert call(base + "/api/course/progress", "PUT", progress)[0] == 200
+        state = json.loads(call(base + "/api/state")[1])
+        assert state["progress"] == {cid: {"box": 1, "due": 2.0, "n": 1}}  # unknown cards are dropped
+        # kept in the lesson's notes/, where its own Study tab reads it
+        assert study.load_progress(folder) == {cid: {"box": 1, "due": 2.0, "n": 1}}
+        assert call(base + "/api/course/open", "POST", {"lesson": "../etc"})[0] == 400
+        assert call(base + "/api/course/study", "POST", {"lesson": "nope"})[0] == 400
+    finally:
+        httpd.shutdown()
+
+
+def test_course_of(course_dir, tmp_path):
+    lesson = course_dir / "Module 10.afterclass"
+    assert course.course_of(lesson) == (course_dir.resolve(), 1)
+    alone = make_lesson(tmp_path / "single" / "lesson", "Alone")
+    assert course.course_of(alone) is None  # a lesson alone in its folder is just a lesson
+    assert course.course_of(course_dir) is None
+
+
+def test_lesson_servers_belong_to_the_course(course_dir, monkeypatch):
+    monkeypatch.setattr(server, "running_url", lambda folder, *a, **k: None)  # no other afterclass on this Mac
+    httpd = server.make_server(course_dir, 0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    r = json.loads(call(base + "/api/course/open", "POST", {"lesson": "Module 2.afterclass", "t": 61})[1])
+    assert r["url"].endswith("/index.html#t=00:01:01")
+    again = json.loads(call(base + "/api/course/open", "POST", {"lesson": "Module 2.afterclass"})[1])
+    assert again["url"] == r["url"].split("#")[0]  # the same server, reused
+    lesson_base = r["url"].split("/index.html")[0]
+    status, body, _ = call(lesson_base + "/api/state")
+    assert status == 200 and "notes" in json.loads(body)
+    app = httpd.RequestHandlerClass.app
+    assert len(app.lesson_servers) == 1
+    server.stop(httpd)
+    assert app.lesson_servers == {}
+    with pytest.raises(Exception):
+        urllib.request.urlopen(lesson_base + "/index.html", timeout=1)
+
+
+def test_lesson_study_tab(course_dir, monkeypatch):
+    folder = course_dir / "Module 2.afterclass"
+    httpd = server.make_server(folder, 0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    fake = Fake({"cards": [{"question": f"Q{i}?", "answer": f"A{i}.", "card": i, "kind": "definition"} for i in range(4)]})
+    monkeypatch.setattr("afterclass.ai.registry.pick", lambda name: fake)
+    try:
+        r = json.loads(call(base + "/api/study")[1])
+        assert r["cards"] == [] and r["quiz"] == [] and r["jobs"] == {"cards": None, "quiz": None}
+        r = json.loads(call(base + "/api/study", "POST", {})[1])  # an offline model: no confirmation needed
+        for _ in range(50):
+            r = json.loads(call(base + "/api/study")[1])
+            if r["jobs"]["cards"] and r["jobs"]["cards"]["state"] != "running":
+                break
+            threading.Event().wait(0.05)
+        assert r["jobs"]["cards"]["state"] == "done" and len(r["cards"]) == 4 and not r["stale"]["cards"]
+        assert b"Q1?" in (folder / "index.html").read_bytes()  # embedded: the Study tab works from file:// too
+        cid = r["cards"][0]["id"]
+        saved = json.loads(call(base + "/api/study/progress", "PUT", {cid: {"box": 2, "due": 5, "n": 2}, "abcdef012345": {}})[1])
+        assert saved["progress"] == {cid: {"box": 2, "due": 5.0, "n": 2}}
+        assert course.Course(course_dir).progress() == saved["progress"]  # the course sees the same progress
+    finally:
+        server.stop(httpd)
+
+
+def test_online_study_asks_first(course_dir, monkeypatch):
+    folder = course_dir / "Module 2.afterclass"
+    fake = Fake({})
+    fake.name = "claude"  # an online provider
+    monkeypatch.setattr("afterclass.ai.registry.pick", lambda name: fake)
+    httpd = server.make_server(folder, 0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        r = json.loads(call(f"http://127.0.0.1:{httpd.server_address[1]}/api/study", "POST", {})[1])
+        assert r["needs_confirm"] and not fake.prompts
+    finally:
+        server.stop(httpd)
+
+
+def quiz_reply():
+    good = [{"question": f"Which {i}?", "options": [f"right {i}", f"wrong a{i}", f"wrong b{i}", f"wrong c{i}"], "correct": 0,
+             "explanation": "Because.", "card": i % 4} for i in range(4)]
+    bad = [{"question": "Three options?", "options": ["a", "b", "c"], "correct": 0, "explanation": "", "card": 1},
+           {"question": "Twice the same?", "options": ["a", "a", "b", "c"], "correct": 1, "explanation": "", "card": 1},
+           {"question": "Out of range?", "options": ["a", "b", "c", "d"], "correct": 4, "explanation": "", "card": 1}]
+    return {"questions": good + bad}
+
+
+def test_quiz_questions(course_dir):
+    folder = course_dir / "Module 2.afterclass"
+    fake = Fake(quiz_reply())
+    items, _ = study.run(folder, fake, "m", "quiz")
+    assert len(items) == 4  # the invalid ones are dropped
+    for i, x in enumerate(items):
+        assert [x["options"][k] for k in x["answers"]] == [f"right {i}"] and x["format"] == "single"  # shuffled, still right
+    assert "exactly ONE correct" in fake.prompts[0] and (folder / "data" / "quiz.json").exists()
+    quiz = study.quiz_for(folder)
+    assert quiz[1]["t"] == 60 and quiz[0]["why"] == "Because." and quiz[0]["format"] == "single"
+    assert {x["id"] for x in quiz}.isdisjoint({study.card_id(folder.name, x["q"]) for x in quiz})  # own ids
+    c = course.Course(course_dir)
+    assert len(c.payload()["quiz"]) == 4 and c.payload()["lessons"][0]["quiz"] == 4
+    # progress of questions is kept like the cards'
+    assert study.save_progress(folder, {quiz[0]["id"]: {"box": 1, "due": 1, "n": 1}}) == {quiz[0]["id"]: {"box": 1, "due": 1.0, "n": 1}}
+    assert study.load(folder) is None  # writing questions leaves the cards alone
+
+
+def test_course_serves_lesson_videos_only(course_dir):
+    folder = course_dir / "Module 2.afterclass"
+    (folder / "media").mkdir()
+    (folder / "media" / "v.mp4").write_bytes(bytes(range(256)) * 4)
+    httpd = server.make_server(course_dir, 0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        status, body, headers = call(base + "/Module%202.afterclass/media/v.mp4", headers={"Range": "bytes=10-19"})
+        assert status == 206 and body == bytes(range(10, 20))
+        for bad in ("/Module%202.afterclass/data/lesson.json", "/Module%202.afterclass/index.html",
+                    "/Module%202.afterclass/media/..", "/Module%202.afterclass/media/%2e%2e%2fdata%2flesson.json",
+                    "/nope.afterclass/media/v.mp4", "/../Module%202.afterclass/media/v.mp4"):
+            assert call(base + bad)[0] == 404, bad
+    finally:
+        server.stop(httpd)
+
+
+def test_quiz_formats(course_dir):
+    folder = course_dir / "Module 2.afterclass"
+    study.run(folder, Fake(quiz_reply()), "m", "quiz")
+    multi = [{"question": f"Which are true {i}?", "options": [f"yes {i}", f"also {i}", f"no {i}", f"nope {i}"], "correct": [0, 1],
+              "explanation": "", "card": 1} for i in range(3)]
+    multi.append({"question": "None right?", "options": ["a", "b", "c", "d"], "correct": [], "explanation": "", "card": 1})
+    fake = Fake({"questions": multi})
+    items, _ = study.run(folder, fake, "m", "quiz", "multi")
+    assert len(items) == 3  # several-correct needs at least one correct answer
+    assert all(sorted(x["options"][k].split()[0] for k in x["answers"]) == ["also", "yes"] for x in items)
+    counts = [int(c) for c in re.findall(r"Q\d+: (\d)", fake.prompts[0])]
+    assert sorted(counts) == sorted([1, 2, 3, 4] * 5)  # every number of correct answers equally often
+    kprim = [{"question": f"Statements {i}", "options": [f"s{i}a", f"s{i}b", f"s{i}c", f"s{i}d"], "correct": [] if i == 0 else [3],
+              "explanation": "", "card": 1} for i in range(3)]
+    study.run(folder, Fake({"questions": kprim}), "m", "quiz", "kprim")
+    quiz = study.quiz_for(folder)
+    assert [x["format"] for x in quiz].count("single") == 4  # each format replaces only its own questions
+    assert [x["format"] for x in quiz].count("multi") == 3
+    k = [x for x in quiz if x["format"] == "kprim"]
+    assert len(k) == 3 and k[0]["answers"] == [] and [x["options"][x["answers"][0]] for x in k[1:]] == ["s1d", "s2d"]
+    import pytest
+    with pytest.raises(Exception):
+        study.run(folder, Fake({"questions": kprim}), "m", "quiz", "nope")
+
+
+def test_old_quiz_files_still_read(course_dir):
+    folder = course_dir / "Module 2.afterclass"
+    (folder / "data" / "quiz.json").write_text(json.dumps({"input": "x", "questions": [
+        {"q": "Old?", "options": ["a", "b", "c", "d"], "correct": 2, "why": "", "t": 5}]}))
+    assert study.quiz_for(folder)[0]["answers"] == [2] and study.quiz_for(folder)[0]["format"] == "single"
+
+
+def _long_lesson():
+    seg = lambda t, text: {"start": t, "end": t + 5, "text": text}  # noqa: E731
+    return {"cards": [
+        {"id": 0, "kind": "slide", "start": 0, "text": "Agenda", "segments": [seg(5, "Welcome to the lecture today.")]},
+        {"id": 1, "kind": "slide", "start": 60, "text": "Three lines of defense\nAudit\nRisk",
+         "segments": [seg(65, "Let me show the next slide."), seg(200, "We start with the organisation."),
+                      seg(420, "Internal audit is the third line and gives independent assurance to the board.")]},
+        {"id": 2, "kind": "slide", "start": 600, "text": "Governance",
+         "segments": [seg(610, "Governance sets the target state for every decision.")]},
+        {"id": 3, "kind": "slide", "start": 900, "text": "ISO 37000 governance of organizations", "segments": [seg(905, "Next one.")]},
+    ]}
+
+
+def test_items_land_where_they_are_said():
+    lesson = _long_lesson()
+    # said 6 minutes into a long slide: that moment, not the slide's start
+    assert study._locate(lesson, 1, "the third line and gives independent assurance", "Which line is internal audit?") == (1, 418)
+    # the model named a neighbouring card: the card where it is said
+    assert study._locate(lesson, 1, "sets the target state", "What does governance set?") == (2, 608)
+    # only on a slide, nothing said about it: when the slide comes up
+    assert study._locate(lesson, 2, "ISO 37000 governance of organizations", "Which ISO standard?") == (3, 900)
+    # nothing matches: the named card
+    assert study._locate(lesson, 2, "", "Completely unrelated words") == (2, 600)
+
+
+def test_prompts_put_the_slides_first(course_dir):
+    fake = Fake(quiz_reply())
+    study.run(course_dir / "Module 2.afterclass", fake, "m", "quiz")
+    assert "The SLIDES are the main source" in fake.systems[0] and "quote" in fake.systems[0]
+    x = json.loads((course_dir / "Module 2.afterclass" / "data" / "quiz.json").read_text())["questions"][0]
+    assert x["src"] == "slide"
+
+
+def test_course_serves_slide_images(course_dir):
+    folder = course_dir / "Module 2.afterclass"
+    for d in ("slides", "deck", "data"):
+        (folder / d).mkdir(exist_ok=True)
+    (folder / "slides" / "001.jpg").write_bytes(b"jpg")
+    (folder / "deck" / "002.png").write_bytes(b"png")
+    (folder / "slides" / "notes.txt").write_text("x")
+    httpd = server.make_server(course_dir, 0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}/Module%202.afterclass"
+    try:
+        assert call(base + "/slides/001.jpg")[1] == b"jpg" and call(base + "/deck/002.png")[1] == b"png"
+        for bad in ("/slides/notes.txt", "/slides/..", "/data/lesson.json", "/notes/x.jpg"):
+            assert call(base + bad)[0] == 404, bad
+    finally:
+        server.stop(httpd)
