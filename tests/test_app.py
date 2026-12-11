@@ -255,6 +255,33 @@ def test_startup_opens_the_most_recent_lesson_else_the_new_lesson_window(tmp_pat
     assert not windows.main_shown and list(windows.pages) == [(tmp_path / "L1").resolve()]
 
 
+
+def test_startup_opens_what_was_opened_last_a_course_or_a_lesson(tmp_path, monkeypatch):
+    monkeypatch.setattr(gui, "running_url", lambda folder: None)
+    monkeypatch.setattr(gui.time, "sleep", lambda s: None)
+    smf, isto = tmp_path / "SMF", tmp_path / "ISTO"
+    for course in (smf, isto):
+        lesson(course, "Lesson 1"), lesson(course, "Lesson 2")
+    alone = lesson(tmp_path / "other").resolve()
+
+    def started():
+        windows = gui.Windows(gui.Api(), webview=FakeWebview())
+        windows.new_lesson()
+        windows.startup()
+        return list(windows.pages)
+
+    gui.remember_lesson((isto / "Lesson 2").resolve())  # a lesson of ISTO, then SMF from Recent Courses
+    gui.remember_course(smf.resolve())
+    assert started() == [smf.resolve()]
+    gui.remember_lesson(alone)  # a lesson on its own after that
+    assert started() == [alone]
+    gui.remember_course(isto.resolve())
+    assert started() == [isto.resolve()]
+    gui.remember_course(smf.resolve())
+    import shutil
+    shutil.rmtree(smf)  # gone: the most recent lesson that's still there
+    assert started() == [alone]
+
 class FakeLocal:
     """LM Studio that starts (and loads a model) when asked: detect / lms / subprocess.run stand-ins."""
 
