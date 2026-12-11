@@ -20,7 +20,7 @@ class ClaudeCodeProvider(Provider):
             return True, ""
         return False, "the `claude` CLI is not installed (https://claude.com/claude-code)"
 
-    def run(self, system, prompt, schema, model, web=False):
+    def run(self, system, prompt, schema, model, web=False, brief=False):
         # Text in, JSON out: no file or shell access; with web=True only the two web tools
         tools = ["--tools", "WebSearch", "WebFetch", "--allowedTools", "WebSearch", "WebFetch"] if web else ["--tools", ""]
         cmd = [

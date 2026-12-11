@@ -231,6 +231,12 @@ body.videofull #vctl { color: #ccc; }
 .fc .fq { font-size: 17px; font-weight: 600; margin: 8px 0 12px; line-height: 1.4; }
 .fc .fa { border-top: 1px solid var(--line); padding-top: 10px; font-size: 15px; white-space: pre-wrap; }
 .fc .row { margin-top: auto; padding-top: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.fc .tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.fc .tools .btn { padding: 2px 10px; font-size: 12px; }
+.fc .tools .btn[disabled] { opacity: .4; cursor: default; }
+.fc .tools .del:hover { color: var(--bad, #c0392b); }
+.sremoved { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
+.sremoved .qrow { opacity: .7; }
 .fc .again { border-color: var(--bad); color: var(--bad); }
 .fc .knew { border-color: var(--off); color: var(--off); }
 .fc .boxes { margin-left: auto; display: flex; gap: 3px; }
@@ -251,7 +257,7 @@ body.videofull #vctl { color: #ccc; }
 .fc .opts { display: flex; flex-direction: column; gap: 6px; }
 .fc .opts button { display: flex; gap: 8px; align-items: baseline; text-align: left; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: var(--panel); font-size: 14px; }
 .fc .opts button:not(:disabled):hover { border-color: var(--accent); }
-.fc .opts button .k { font-weight: 700; color: var(--muted); }
+.fc .opts button .k { font-weight: 700; color: var(--muted); flex: none; white-space: nowrap; }  /* ☐ A stays on one line */
 .fc .opts button.sel { border-color: var(--accent); background: var(--accent-soft); }
 .fc .opts .kp { display: flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: var(--panel); font-size: 14px; }
 .fc .opts .kp .st { flex: 1; }
@@ -276,6 +282,26 @@ body.videofull #vctl { color: #ccc; }
 .sref .sreft p { margin: 0 0 3px; cursor: pointer; border-radius: 4px; padding: 1px 4px; }
 .sref .sreft p:hover { background: var(--accent-soft); }
 .sref .sreft time { color: var(--muted); font-size: 11px; margin-right: 6px; font-variant-numeric: tabular-nums; }
+.sref .srefb { display: grid; grid-template-columns: minmax(120px, 220px) 1fr; gap: 10px; align-items: start; }
+@media (max-width: 640px) { .sref .srefb { grid-template-columns: 1fr; } }
+.sref .srefimg { width: 100%; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: zoom-in; display: block; margin-top: 6px; }
+.fc .opts button.linked { cursor: pointer; }
+.fc .opts button.linked:hover, .fc .opts .st.linked:hover { border-color: var(--accent); text-decoration: underline dotted; }
+.fc .opts .st.linked { cursor: pointer; }
+.fc .oref { margin-left: auto; padding-left: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.explain { margin: 10px 0 4px; }
+.exbox { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 8px 10px; }
+.exbox .exh { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.exbox .exh .px { margin-left: auto; background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 14px; }
+.exmsg { margin: 6px 0; font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
+.exmsg.student { color: var(--muted); font-style: italic; }
+.exmsg.student::before { content: "You: "; font-style: normal; }
+.exmsg .exrefs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; white-space: normal; }
+.exmsg .exrefs button { font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; color: var(--muted); background: none; cursor: pointer; }
+.exmsg .exrefs button:hover { border-color: var(--accent); color: var(--fg); }
+.exmsg .exmeta { font-size: 11px; color: var(--muted); }
+.exq { display: flex; gap: 6px; margin-top: 6px; }
+.exq input { flex: 1; min-width: 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 13px; }
 
 /* right: transcript + overview */
 #panel { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; overflow: hidden; }
@@ -1266,6 +1292,25 @@ let sMode = lsGet("afterclass:smode") === "mc" ? "mc" : "cards";
 let sStale = {}, sJobs = {};
 let sProgress = (() => { try { return Study.merge(JSON.parse(lsGet(KEY + ":study") || "{}"), STUDY.progress || {}); } catch (e) { return STUDY.progress || {}; } })();
 let sQueue = [], sCur = null, sShown = false, sRound = { right: 0, all: 0 }, sLoaded = false, sSaveTimer, sPoll;
+let sHist = [], sLook = -1, sGraded = null;
+let sRefT = null;  // the lecture panel under the card shows this moment instead of the item's (an option's source)
+const sChats = new Map();  // item id -> the explanation chat: {msgs, busy, error, confirm, draft, pending}
+const sRefsOf = new WeakMap();  // a question as shown (options shuffled) -> where each option comes from
+let sPassages = null;  // this lecture as passages (slides, a few sentences of speech) for finding the options' sources
+function sOptRefs(c) {
+  if (!sPassages) {
+    sPassages = [];
+    for (const cd of cards) {
+      if (cd.kind === "break") continue;
+      const slide = [cd.quick_title, cd.title, cd.text].filter(Boolean).join(" ");
+      if (slide.trim()) sPassages.push({ t: cd.start, kind: "slide", text: slide });
+      const segs = cd.segments || [];
+      for (let i = 0; i < segs.length; i += 4) sPassages.push({ t: segs[i].start, kind: "speech", text: segs.slice(i, i + 4).map(x => x.text).join(" ") });
+    }
+  }
+  if (!sRefsOf.has(c)) sRefsOf.set(c, Study.refs(c, sPassages));
+  return sRefsOf.get(c);
+}  // answered this round ({c, knew, ans}), the one looked at (-1: the current), the current one's result
 let sAns = Study.blank();  // the multiple-choice answer being given
 let sFmt = lsGet("afterclass:qfmt") || "";  // the format of new questions ("": as in Settings)
 function sSave() {
@@ -1280,12 +1325,88 @@ function sSave() {
     } catch (e) {}
   }, 400);
 }
+const sTake = () => { const c = sQueue.shift() || null; return c && sMode === "mc" ? Study.shuffled(c) : c; };  // A-D in a new order every time
 function sBuild() {
   sQueue = Study.queue(S_ITEMS[sMode], sProgress);
-  sCur = sQueue.shift() || null; sShown = false; sAns = Study.blank(); sRound = { right: 0, all: 0 };
+  sHist = []; sLook = -1; sGraded = null;
+  sCur = sTake(); sShown = false; sAns = Study.blank(); sRound = { right: 0, all: 0 };
 }
-function sNext() { sCur = sQueue.shift() || null; sShown = false; sAns = Study.blank(); renderStudy(); }
-function sRecord(item, knew) { Study.grade(sProgress, sQueue, item, knew); sSave(); }
+function sNext() {
+  if (sGraded) { sHist.push(sGraded); sGraded = null; }
+  sCur = sTake(); sShown = false; sAns = Study.blank(); sLook = -1; sRefT = null; renderStudy();
+}
+function sRecord(item, knew) { Study.grade(sProgress, sQueue, item, knew); sGraded = { c: item, knew, ans: sMode === "mc" ? sAns : null }; sSave(); }
+// skip: to the end of this round, not graded
+function sSkip() {
+  if (!sCur || sLook >= 0) return;
+  if (sGraded) return sNext();
+  if (!sQueue.length) return toast("This is the last one in this round");
+  sQueue.push(sCur); sCur = null; sNext();
+}
+// back through the ones answered this round (read only), forward again to the current one
+function sBack() { if (sHist.length) { sLook = sLook < 0 ? sHist.length - 1 : Math.max(0, sLook - 1); sRefT = null; renderStudy(); } }
+function sForward() { if (sLook >= 0) { sLook = sLook + 1 >= sHist.length ? -1 : sLook + 1; sRefT = null; renderStudy(); } }
+function sToCurrent() { if (sLook >= 0) { sLook = -1; sRefT = null; renderStudy(); } }
+/* ---- "Why is my answer wrong?": a chat with the model about one card or question, with this lecture's passages
+   around it; its answers point at moments (they open in the panel under the card) ---- */
+const sShownItem = () => sLook >= 0 ? sHist[sLook] : sCur && { c: sCur, ans: sMode === "mc" ? sAns : null };
+function sGiven(c, a) {
+  if (!c.options || !a) return {};
+  if (Study.format(c) === "kprim") return { tf: Object.fromEntries(c.options.map((o, k) => [o, a.tf[k]]).filter(([, v]) => v !== null)) };
+  return { chosen: [...a.sel].map(k => c.options[k]) };
+}
+function sExplainHtml(c, a) {
+  if (!serverOK) return "";
+  const ch = sChats.get(c.id);
+  const wrong = c.options && a && a.checked && !Study.right(c, a);
+  if (!ch) return `<div class="explain"><button class="btn" data-ex="start">✦ ${wrong ? "Why is my answer wrong?" : "Explain it"}</button></div>`;
+  const chip = (t, main) => `<button data-oref="${t}" title="Show this moment below">${main ? "▶" : "↪"} ${fmt(t)}</button>`;
+  const msgs = ch.msgs.map(m => m.role === "student" ? `<div class="exmsg student">${esc(m.text)}</div>`
+    : `<div class="exmsg">${esc(m.text)}${m.main != null || (m.sources || []).length ? `<div class="exrefs">${m.main != null ? chip(m.main, true) : ""}${(m.sources || []).map(x => chip(x.t)).join("")}</div>` : ""}
+       ${m.meta ? `<div class="exmeta">${esc(m.meta)}</div>` : ""}</div>`).join("");
+  const state = ch.busy ? `<div class="exmsg muted">Thinking…</div>`
+    : ch.confirm ? `<div class="exmsg">Ask ${esc(ch.confirm)} <span class="tag on">online</span>? Only text is sent (the question, your answer and the lecture's words).
+        <button class="btn primary" data-ex="yes">Ask</button> <button class="btn" data-ex="no">Cancel</button></div>`
+    : ch.error ? `<div class="exmsg"><span class="err">Couldn't explain: ${esc(ch.error)}</span> <button class="btn" data-ex="retry">Try again</button></div>` : "";
+  return `<div class="explain"><div class="exbox"><div class="exh">✦ Explanation from the lecture<button class="px" data-ex="close" title="Close">×</button></div>${msgs}${state}
+    <form class="exq" data-ex-form><input placeholder="Ask a follow-up question…" value="${esc(ch.draft || "")}" ${ch.busy ? "disabled" : ""}><button class="btn" ${ch.busy ? "disabled" : ""}>Send</button></form></div></div>`;
+}
+async function sExplain(c, a, message, confirmed = false) {
+  let ch = sChats.get(c.id);
+  if (!ch) { ch = { msgs: [] }; sChats.set(c.id, ch); }
+  message = message || (!ch.msgs.length ? (c.options && a && a.checked && !Study.right(c, a) ? "Why is my answer wrong?" : "Explain this to me.") : "");
+  if (!message) return;
+  if (!confirmed) ch.msgs.push({ role: "student", text: message });
+  ch.busy = true; ch.error = ch.confirm = null; ch.draft = ""; ch.pending = { message };
+  renderStudy();
+  try {
+    const r = await api("POST", "/api/study/explain", { kind: S_KIND[sMode], id: c.id, given: sGiven(c, a),
+      chat: ch.msgs.slice(0, -1).map(m => ({ role: m.role, text: m.text })), message, confirm_online: confirmed });
+    if (r.needs_confirm) ch.confirm = r.label;
+    else if (!r.cancelled) ch.msgs.push({ role: "tutor", text: r.answer, main: r.main_time, sources: r.sources,
+      meta: `${r.in_lesson === false ? "partly beyond the lecture · " : ""}${r.model || r.provider || ""}${r.online ? " · online" : ""}` });
+  } catch (e) { ch.error = e.message; }
+  ch.busy = false;
+  const s = sShownItem();
+  if (s && s.c.id === c.id && !$("#tab-study").classList.contains("hidden")) renderStudy();
+}
+// remove from studying (here and in the course); Undo, or bring it back from the list below
+function sRemove(c) {
+  Study.remove(sProgress, c);
+  sQueue = sQueue.filter(x => x.id !== c.id);
+  sHist = sHist.filter(h => h.c.id !== c.id);
+  if (sGraded && sGraded.c.id === c.id) sGraded = null;
+  sSave();
+  toast(sMode === "mc" ? "Question removed" : "Card removed", () => sRestore(c));
+  if (sCur && sCur.id === c.id) { sCur = null; sNext(); }
+  else { sLook = Math.min(sLook, sHist.length - 1); renderStudy(); }
+}
+function sRestore(c) {
+  Study.restore(sProgress, c);
+  if (!sQueue.some(x => x.id === c.id) && !(sCur && sCur.id === c.id)) sQueue.push(c);
+  sSave();
+  if (!sCur && sLook < 0) sNext(); else renderStudy();
+}
 function sGrade(knew) { sRecord(sCur, knew); sNext(); }
 function sCheck() {
   if (!sCur || sAns.checked || sMode !== "mc" || !Study.ready(sCur, sAns)) return;
@@ -1353,9 +1474,11 @@ function sWatch() {
 function sRef(t) {
   const lines = [];
   for (const s of allSegs) if (s.start >= t - 1 && s.start <= t + 40 && lines.length < 6) lines.push(s);
-  return `<div class="sref"><div class="srefh">From the lecture at ${fmt(t)}
+  const cd = cards[cardAt(t)], img = cd && cd.kind !== "break" && (cd.deck_image || cd.image);
+  const text = `<div class="sreft">${lines.map(s => `<p data-splay="${s.start}"><time>${fmt(s.start)}</time>${esc(s.text)}</p>`).join("") || `<p class="muted">No speech at this moment.</p>`}</div>`;
+  return `<div class="sref"><div class="srefh">From the lecture at ${fmt(t)}${cd && cd.deck_page ? ` · PDF p. ${cd.deck_page}` : ""}
       ${L.media ? `<button class="btn" data-splay="${t}">▶ Play it</button>` : ""}<button class="jumpq" data-sjump="${t}">Show in transcript</button></div>
-    <div class="sreft">${lines.map(s => `<p data-splay="${s.start}"><time>${fmt(s.start)}</time>${esc(s.text)}</p>`).join("") || `<p class="muted">No speech at this moment.</p>`}</div></div>`;
+    ${img ? `<div class="srefb"><img class="srefimg" src="${esc(img)}" alt="The slide at ${fmt(t)}" title="Click to enlarge" loading="lazy">${text}</div>` : text}</div>`;
 }
 function renderStudy() {
   const items = S_ITEMS[sMode], what = S_WHAT[sMode];
@@ -1372,36 +1495,83 @@ function renderStudy() {
     $("#tab-study").innerHTML = h;
     return;
   }
-  const n = Study.counts(items, sProgress);
+  const n = Study.counts(items, sProgress), live = Study.live(items, sProgress), gone = Study.removed(items, sProgress);
   h += `<div class="sstats"><span><b>${n.due}</b> due</span><span><b>${n.fresh}</b> new</span><span><b>${n.known}</b> known well</span>`
     + (sMode === "mc" && sRound.all ? `<span><b>${Math.round(100 * sRound.right / sRound.all)}%</b> right (${sRound.right}/${sRound.all})</span>` : "")
-    + `<span><b>${items.length}</b> ${what[0]}</span></div>`;
-  if (sCur) {
+    + `<span><b>${live.length}</b> ${what[0]}</span></div>`;
+  const back = on => `<button class="btn" data-sback ${on ? "" : "disabled"} title="The one before (←)">← Back</button>`;
+  if (sLook >= 0) {  // one answered earlier this round, read only
+    const e = sHist[sLook], c = e.c;
+    h += `<div class="fc"><div class="fk">${sMode === "mc" ? Study.FORMATS[Study.format(c)] : esc(c.kind)}${Study.sourceTag(c)}${Study.boxes(sProgress[c.id])}</div>
+      <div class="fq">${esc(c.q)}</div>`
+      + (sMode === "mc" ? Study.html(c, e.ans, "fa", sOptRefs(c)) : `<div class="fa">${esc(c.a)}</div><div class="muted" style="font-size:12px">You said: <b>${e.knew ? "Knew it" : "Again"}</b></div>`)
+      + `<div class="row"><button class="btn primary" data-scur>Back to the current one <kbd>Enter</kbd></button>
+        <span class="muted" style="margin-left:auto; font-size:12px">earlier: ${sLook + 1} of ${sHist.length} answered this round</span></div>
+      <div class="tools">${back(sLook > 0)}<button class="btn" data-sfwd>Forward →</button>
+        <button class="btn del" data-sdel title="Don't ask this one any more (⌫)">Delete</button></div>`
+      + sExplainHtml(c, e.ans) + sRef(sRefT ?? c.t) + `</div>`;
+  } else if (sCur) {
     const c = sCur, p = sProgress[c.id];
     const more = `<span class="muted" style="margin-left:auto; font-size:12px">${sQueue.length} more</span>`;
     h += `<div class="fc"><div class="fk">${sMode === "mc" ? Study.FORMATS[Study.format(c)] : esc(c.kind)}${Study.sourceTag(c)}${Study.boxes(p)}</div>
       <div class="fq">${esc(c.q)}</div>`;
+    const tools = `<div class="tools">${back(sHist.length)}<button class="btn" data-sskip title="To the end of this round, not graded (→)">Skip →</button>
+      <button class="btn del" data-sdel title="Don't ask this one any more (⌫); undo, or bring it back from the list below">Delete</button></div>`;
+    // the buttons right under the answer, the explanation and the lecture below them (no scrolling to go on)
     if (sMode === "mc") {
-      h += Study.html(c, sAns, "fa") + (sAns.checked ? sRef(c.t) : "")
+      h += Study.html(c, sAns, "fa", sAns.checked ? sOptRefs(c) : null)
         + `<div class="row">${sAns.checked ? `<button class="btn primary" data-snext>Next <kbd>Enter</kbd></button>`
           : Study.format(c) === "single" ? `<span class="muted" style="font-size:12px">${Study.hint(c)}</span>`
-          : `<button class="btn primary" data-scheck ${Study.ready(c, sAns) ? "" : "disabled"}>Check <kbd>Enter</kbd></button><span class="muted" style="font-size:12px">${Study.hint(c)}</span>`}${more}</div></div>`;
+          : `<button class="btn primary" data-scheck ${Study.ready(c, sAns) ? "" : "disabled"}>Check <kbd>Enter</kbd></button><span class="muted" style="font-size:12px">${Study.hint(c)}</span>`}${more}</div>`
+        + tools + (sAns.checked ? sExplainHtml(c, sAns) + sRef(sRefT ?? c.t) : "") + `</div>`;
     } else {
-      h += (sShown ? `<div class="fa">${esc(c.a)}</div>${sRef(c.t)}` : "")
+      h += (sShown ? `<div class="fa">${esc(c.a)}</div>` : "")
         + `<div class="row">${sShown
           ? `<button class="btn again" data-sgrade="0">Again <kbd>1</kbd></button><button class="btn knew" data-sgrade="1">Knew it <kbd>2</kbd></button>`
-          : `<button class="btn primary" data-sshow>Show answer <kbd>Space</kbd></button>`}${more}</div></div>`;
+          : `<button class="btn primary" data-sshow>Show answer <kbd>Space</kbd></button>`}${more}</div>`
+        + tools + (sShown ? sExplainHtml(c, null) + sRef(sRefT ?? c.t) : "") + `</div>`;
     }
   } else {
-    h += `<div class="fc"><p class="sempty">Nothing due right now. 🎉</p><div class="row"><button class="btn" data-spractice>Practice all ${items.length} anyway</button></div></div>`;
+    h += `<div class="fc"><p class="sempty">Nothing due right now. 🎉</p><div class="row">${live.length ? `<button class="btn" data-spractice>Practice all ${live.length} anyway</button>` : ""}${sHist.length ? back(true) : ""}</div></div>`;
   }
   h += `<div class="sacts">${serverOK && !running ? `<button class="btn" data-swrite title="Ask the model for new ones">${sStale[S_KIND[sMode]] ? "Rewrite (the lesson changed)" : "Write new " + what[0]}</button>` : ""}
     <button class="btn" data-sexport>Export for Anki</button></div>
-    <details class="all"><summary>All ${what[0]} (${items.length})</summary>${items.map(c => sMode === "mc"
+    <details class="all"><summary>All ${what[0]} (${live.length})</summary>${live.map(c => sMode === "mc"
       ? `<div class="qrow"><b>${esc(c.q)}</b> <span class="muted">(${Study.FORMATS[Study.format(c)]})</span><br>${esc(Study.solution(c)).replace(/\n/g, "<br>")} <button class="jumpq" data-splay="${c.t}">▶ ${fmt(c.t)}</button></div>`
-      : `<div class="qrow"><b>${esc(c.q)}</b>${esc(c.a)} <button class="jumpq" data-splay="${c.t}">▶ ${fmt(c.t)}</button></div>`).join("")}</details>`;
+      : `<div class="qrow"><b>${esc(c.q)}</b>${esc(c.a)} <button class="jumpq" data-splay="${c.t}">▶ ${fmt(c.t)}</button></div>`).join("")}
+      ${gone.length ? `<div class="sremoved"><b>Removed (${gone.length})</b>${gone.map(c => `<div class="qrow">${esc(c.q)} <button class="btn" data-srestore="${esc(c.id)}">Bring back</button></div>`).join("")}</div>` : ""}</details>`;
   $("#tab-study").innerHTML = h;
 }
+$("#tab-study").addEventListener("input", e => {
+  const s = sShownItem();
+  if (s && e.target.closest("[data-ex-form]") && sChats.has(s.c.id)) sChats.get(s.c.id).draft = e.target.value;
+});
+$("#tab-study").addEventListener("submit", e => {
+  if (!e.target.closest("[data-ex-form]")) return;
+  e.preventDefault();
+  const s = sShownItem(), text = e.target.querySelector("input").value.trim();
+  if (s && text) sExplain(s.c, s.ans, text);
+});
+$("#tab-study").addEventListener("click", e => {  // an option's source, a moment of the explanation, the chat's buttons
+  const r = e.target.closest("[data-oref]");
+  if (r) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    sRefT = +r.dataset.oref; renderStudy();
+    const box = $("#tab-study .sref"); if (box) box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    return;
+  }
+  const x = e.target.closest("[data-ex]");
+  if (!x) return;
+  e.stopImmediatePropagation();
+  const s = sShownItem();
+  if (!s) return;
+  const ch = sChats.get(s.c.id), act = x.dataset.ex;
+  if (act === "start") sExplain(s.c, s.ans);
+  else if (act === "close") { sChats.delete(s.c.id); renderStudy(); }
+  else if (act === "no") { if (ch) { ch.confirm = null; if (ch.msgs.length && ch.msgs.at(-1).role === "student") ch.msgs.pop(); if (!ch.msgs.length) sChats.delete(s.c.id); } renderStudy(); }
+  else if (act === "yes" && ch && ch.pending) sExplain(s.c, s.ans, ch.pending.message, true);
+  else if (act === "retry" && ch && ch.pending) { ch.msgs.pop(); sExplain(s.c, s.ans, ch.pending.message); }
+});
 $("#tab-study").addEventListener("change", e => {
   if (e.target.matches && e.target.matches("[data-sfmt]")) { sFmt = e.target.value; lsSet("afterclass:qfmt", sFmt); }
 });
@@ -1415,12 +1585,19 @@ $("#tab-study").addEventListener("click", e => {
   else if (b.dataset.tf !== undefined) { Study.setTF(sAns, +b.dataset.tf, b.dataset.v === "1"); renderStudy(); }
   else if (b.hasAttribute("data-scheck")) sCheck();
   else if (b.hasAttribute("data-snext")) sNext();
-  else if (b.hasAttribute("data-spractice")) { sQueue = [...S_ITEMS[sMode]].sort(() => Math.random() - .5); sNext(); }
+  else if (b.hasAttribute("data-spractice")) { sQueue = Study.live(S_ITEMS[sMode], sProgress).sort(() => Math.random() - .5); sNext(); }
+  else if (b.disabled) return;
+  else if (b.hasAttribute("data-sback")) sBack();
+  else if (b.hasAttribute("data-sfwd")) sForward();
+  else if (b.hasAttribute("data-scur")) sToCurrent();
+  else if (b.hasAttribute("data-sskip")) sSkip();
+  else if (b.hasAttribute("data-sdel")) { const c = sLook >= 0 ? sHist[sLook].c : sCur; if (c) sRemove(c); }
+  else if (b.dataset.srestore) { const c = S_ITEMS[sMode].find(x => x.id === b.dataset.srestore); if (c) { sRestore(c); toast(sMode === "mc" ? "Question back" : "Card back"); } }
   else if (b.hasAttribute("data-swrite")) sWrite(false);
   else if (b.dataset.splay !== undefined) seek(+b.dataset.splay);  // the player is right here: Study stays open
   else if (b.dataset.sjump !== undefined) { const ci = cardAt(+b.dataset.sjump); if (ci >= 0) goCard(ci, false); }
   else if (b.hasAttribute("data-sexport")) {
-    const text = [...Study.ankiHeader(sMode === "mc", false), ...S_ITEMS[sMode].map(c => Study.anki(c))].join("\n");
+    const text = [...Study.ankiHeader(sMode === "mc", false), ...Study.live(S_ITEMS[sMode], sProgress).map(c => Study.anki(c))].join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
     a.download = (title || "lesson").replace(/[^\w\- ]+/g, "").trim() + " " + S_WHAT[sMode][2] + ".txt";
@@ -1430,8 +1607,20 @@ $("#tab-study").addEventListener("click", e => {
 });
 // while the Study tab is open: Space / 1 / 2 for cards, 1–4 and Enter for multiple choice (before the player's keys)
 document.addEventListener("keydown", e => {
-  if ($("#tab-study").classList.contains("hidden") || !sCur || !Study.plainKey(e)) return;
+  if ($("#tab-study").classList.contains("hidden") || !Study.plainKey(e) || !$("#lightbox").classList.contains("hidden")) return;
   const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+  if (sLook >= 0) {  // looking at an earlier one
+    if (e.key === "ArrowLeft") { stop(); sBack(); }
+    else if (e.key === "ArrowRight") { stop(); sForward(); }
+    else if (e.key === "Enter" || e.key === "Escape") { stop(); sToCurrent(); }
+    else if (e.key === "Backspace" || e.key === "Delete") { stop(); sRemove(sHist[sLook].c); }
+    else if (/^[1-4 ]$/.test(e.key)) stop();  // not for the current one while it is hidden
+    return;
+  }
+  if (e.key === "ArrowLeft" && sHist.length) { stop(); return sBack(); }
+  if (!sCur) return;
+  if (e.key === "ArrowRight") { stop(); return sSkip(); }
+  if (e.key === "Backspace" || e.key === "Delete") { stop(); return sRemove(sCur); }
   if (sMode === "mc") {
     if (!sAns.checked && /^[1-4]$/.test(e.key)) { stop(); sPick(+e.key - 1); }
     else if (!sAns.checked && e.key === "Enter") { stop(); sCheck(); }
@@ -1506,7 +1695,7 @@ document.addEventListener("click", e => {
   const tm = t.closest(".time, .jump");
   if (tm) { if (tm.dataset.card !== undefined) goCard(+tm.dataset.card); else seek(+tm.dataset.t); return; }
   if (t.dataset.seek !== undefined) { const s = +t.dataset.seek, ci = cardAt(s); if (ci >= 0) { revealCard(ci); showTab("transcript"); scrollToCard(ci, true); } seek(s); return; }
-  if (t.matches(".th img")) { $("#lightbox img").src = t.src; $("#lightbox").classList.remove("hidden"); return; }
+  if (t.matches(".th img, .srefimg")) { $("#lightbox img").src = t.src; $("#lightbox").classList.remove("hidden"); return; }
   if (t.matches(".swap")) { const img = $("img", t.parentNode), alt = t.dataset.alt; t.dataset.alt = img.getAttribute("src"); img.src = alt; return; }
   const more = t.closest("[data-more]");
   if (more) { expanded.add(+more.dataset.more); refreshCard(+more.dataset.more); return; }

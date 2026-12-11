@@ -8,7 +8,7 @@ import pytest
 
 from afterclass import ask, config, server
 from afterclass.ai.local import LocalProvider
-from afterclass.ai.schema import json_schema
+from afterclass.ai.schema import AskAnswer, json_schema
 from afterclass.model import Card, Chapter, Lesson, Segment
 from afterclass.steps import ai as ai_step
 
@@ -359,3 +359,20 @@ def test_speaker_endpoints(lesson_folder):
     assert status == 200 and sorted(map(sorted, (groups["keep"], groups["move"]))) == [["1.00", "125.00", "61.00"], ["121.00", "181.00", "5.00"]]
     assert call(base + "/api/speakers/regroup", "POST", {"mode": "discussion", "n": 1})[0] == 400
     assert call(base + "/api/speakers/nope", "POST", {})[0] == 400
+
+
+def test_local_brief_answers_are_capped(monkeypatch, tmp_path):
+    """An explanation (brief=True) gets a length cap and a repetition penalty; other work doesn't."""
+    monkeypatch.setenv("AFTERCLASS_CONFIG", str(tmp_path / "c.toml"))
+    httpd = HTTPServer(("127.0.0.1", 0), FakeLMStudio)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        config.set_value("local_llm_url", f"http://127.0.0.1:{httpd.server_address[1]}/v1")
+        p = LocalProvider()
+        schema = json_schema(AskAnswer)
+        p.run("s", "p", schema, "")
+        assert "max_tokens" not in FakeLMStudio.calls[-1]
+        p.run("s", "p", schema, "", brief=True)
+        assert FakeLMStudio.calls[-1]["max_tokens"] == 1200 and FakeLMStudio.calls[-1]["repeat_penalty"] > 1
+    finally:
+        httpd.shutdown()

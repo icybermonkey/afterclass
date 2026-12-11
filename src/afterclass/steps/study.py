@@ -350,7 +350,7 @@ def stale(folder, lesson, kind="cards"):
 
 
 def clean_progress(data):
-    """{item id: {box: 0-5, due: ms, n: reviews}}."""
+    """{item id: {box: 0-5, due: ms, n: reviews, gone: true when removed}}."""
     if not isinstance(data, dict):
         raise ValueError("progress must be an object")
     out = {}
@@ -359,6 +359,8 @@ def clean_progress(data):
             box, due, n = v.get("box", 0), v.get("due", 0), v.get("n", 0)
             if all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (box, due, n)):
                 out[str(k)] = {"box": int(min(max(box, 0), 5)), "due": float(due), "n": int(max(n, 0))}
+                if v.get("gone") is True:  # removed from studying on a page (can be brought back there)
+                    out[str(k)]["gone"] = True
     return out
 
 

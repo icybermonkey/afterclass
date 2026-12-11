@@ -42,6 +42,14 @@ class AskAnswer(_Strict):
     in_lesson: bool = Field(description="false if the lesson material does not answer the question")
 
 
+class ExplainAnswer(_Strict):
+    answer: str = Field(description="your explanation, plain text: short paragraphs, '- ' lines for lists, at most "
+                                    "about 200 words")
+    main_time: float = Field(description="start time (seconds) of the passage that explains it best, -1 if none")
+    sources: list[float] = Field(description="start times (seconds) of other passages you used")
+    in_lesson: bool = Field(description="false if the lecture material does not cover it and you used general knowledge")
+
+
 class CourseMoment(_Strict):
     lesson: int = Field(description="number of the lesson (the L in [L…])")
     time: float = Field(description="start time (seconds) of the passage in that lesson")

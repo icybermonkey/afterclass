@@ -19,6 +19,11 @@ SERVERS = [
 OLLAMA_CTX = 32768  # context window afterclass asks Ollama for (its default is only a few thousand tokens)
 
 
+# a short answer in free text (an explanation): a length cap and a repetition penalty, so a small model that
+# starts repeating a phrase stops instead of writing until the timeout
+BRIEF = {"max_tokens": 1200, "repeat_penalty": 1.1, "frequency_penalty": 0.3}
+
+
 def _get(url, timeout=1.5):
     with urllib.request.urlopen(url, timeout=timeout) as r:
         return json.loads(r.read())
@@ -122,7 +127,7 @@ class LocalProvider(Provider):
             pass
         return None
 
-    def run(self, system, prompt, schema, model, web=False):
+    def run(self, system, prompt, schema, model, web=False, brief=False):
         if web:
             raise AfterclassError("local models can't search the web")
         srv = self.server()
@@ -133,7 +138,8 @@ class LocalProvider(Provider):
         if srv["kind"] == "ollama":
             out = _post(f"{srv['url']}/api/chat", {
                 "model": model, "messages": messages, "stream": False, "format": schema,
-                "options": {"num_ctx": OLLAMA_CTX, "temperature": 0.2},
+                "options": {"num_ctx": OLLAMA_CTX, "temperature": 0.2,
+                            **({"repeat_penalty": BRIEF["repeat_penalty"], "num_predict": BRIEF["max_tokens"]} if brief else {})},
             })
             text = out.get("message", {}).get("content", "")
             usage = Usage(out.get("prompt_eval_count", 0), out.get("eval_count", 0), None, model)
@@ -141,8 +147,11 @@ class LocalProvider(Provider):
             out = _post(f"{srv['url']}/v1/chat/completions", {
                 "model": model, "messages": messages, "temperature": 0.2,
                 "response_format": {"type": "json_schema", "json_schema": {"name": "result", "strict": True, "schema": schema}},
+                **(BRIEF if brief else {}),
             })
             choice = (out.get("choices") or [{}])[0]
+            if brief and choice.get("finish_reason") == "length":
+                raise AfterclassError("the local model got stuck repeating itself. Try again, or a larger model.")
             if choice.get("finish_reason") == "length":
                 raise AfterclassError("the local model ran out of context. Load it with a larger context (afterclass setup ai).")
             text = choice.get("message", {}).get("content", "")
