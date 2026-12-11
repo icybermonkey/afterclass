@@ -194,7 +194,9 @@ afterclass study "Module/AfterClass/Lesson 3.afterclass" --redo   # write new on
   where it comes from. In a course, **Open in lesson ↗** takes you there.
 - **Repetition** (Leitner boxes, the five dots on each card): what you know comes back after 1, 3, 7, 14 and 30
   days; what you don't comes back a few cards later in the same round. When nothing is due, **Practice all anyway**.
-- In a course, tick the lessons to study (just this week's, or all of them before the exam).
+- In a course, tick the lessons to study (just this week's, or all of them before the exam), and pick the order:
+  **By lesson** goes through them one after the other, in the order of each lecture; **Mixed** shuffles all
+  ticked lessons together. Either way, what is due comes before what is new.
 - **All cards / All questions** lists every one with its answer and a ▶ to its moment. **Export for Anki** gives a
   file for Anki's File → Import; the course can also export them as Markdown.
 
