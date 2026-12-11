@@ -61,6 +61,8 @@ def convert_lesson(folder):
     state = _load_state()
     if str(folder) in state.get("recent", []):
         _save_state(recent=[str(target) if f == str(folder) else f for f in state["recent"]])
+    if state.get("last") == str(folder):
+        _save_state(last=str(target))
     return target
 
 
@@ -119,10 +121,10 @@ def _save_state(**kw):
 
 
 def remember_lesson(folder):
-    """Put a lesson folder first in the recent list."""
+    """Put a lesson folder first in the recent list (and make it the one the app opens next time)."""
     folder = str(folder)
     recent = [f for f in _load_state().get("recent", []) if f != folder]
-    _save_state(recent=[folder, *recent][:RECENT_MAX])
+    _save_state(recent=[folder, *recent][:RECENT_MAX], last=folder)
 
 
 def remember_out_dir(path):
@@ -164,7 +166,7 @@ def recent_out_dirs():
 def remember_course(folder):
     folder = str(folder)
     recent = [f for f in _load_state().get("courses", []) if f != folder]
-    _save_state(courses=[folder, *recent][:RECENT_MAX])
+    _save_state(courses=[folder, *recent][:RECENT_MAX], last=folder)  # the app opens it next time
 
 
 def recent_courses():
@@ -616,13 +618,16 @@ class Windows:
             objc.selector(application_openURLs_, selector=b"application:openURLs:", signature=b"v@:@@")])
 
     def startup(self):
-        """Open the most recent lesson (else the new-lesson window), unless the app was started by a link or
-        a double-clicked lesson (then only that lesson)."""
+        """Open what was opened last, a course or a lesson (else the most recent lesson, else the new-lesson
+        window), unless the app was started by a link or a double-clicked lesson (then only that lesson)."""
         time.sleep(0.6)
         _add_shortcuts()
         with self.lock:
             opened = bool(self.pages)
         if opened or self.opened_by_event:
+            return
+        last = _load_state().get("last")
+        if last and Path(last).is_dir() and self.show(last) is not None:
             return
         recent = recent_lessons()
         if not recent or self.show(recent[0]["path"]) is None:
