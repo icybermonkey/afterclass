@@ -27,6 +27,18 @@ Prefer the Terminal? `afterclass lesson.mp4 lesson-01/ --deck slides.pdf --ai` d
 **With the slides** (PDF or PowerPoint) you get sharp slide pictures, exact slide text and chapters from the deck.
 **With AI** (a local model or Claude) you also get chapter names, a short title per part, a summary and a glossary.
 
+**Lecture or discussion?** Pick under **Speakers** in the New lesson window (or `--speakers lecture|discussion`):
+
+- **Lecture** (the default): one main speaker. The lecturer's voice is the main text; other voices, such as
+  questions from the audience, are indented and shown quieter.
+- **Discussion**: team work, a group meeting or a seminar where every voice counts the same. Each person gets their
+  own colour and a name (Speaker A, B, C…, rename them on the page), and the AI summary says who said what.
+  Optionally give **How many** people talk (`--num-speakers N`) to tell them apart more reliably.
+- **Don't tell apart** (`--no-speakers`): no speaker detection at all.
+
+Picked the wrong one? **Regroup…** above the transcript switches a finished lesson between lecture and discussion
+in a second, without transcribing again (the voice fingerprints are kept).
+
 <br clear="right">
 
 ### Chapters (left)
@@ -130,15 +142,8 @@ The Overview, for exam prep:
   mentioned?"). It shows where by lesson and time, or says plainly that something was **not mentioned in any lesson**.
   **Ask** lets a model answer from all lessons, and the answer names the lessons and jumps to the moments.
 - **Dictionary**: all glossaries merged A–Z, with how often and where each term comes up (Export as Markdown).
-- **Study**: flash cards and **multiple-choice questions** with the explanation, that a model writes from each
-  lecture (**Write cards** / **Write questions** per lesson, or `afterclass study [--quiz [--format F]]
-  Module/AfterClass`). Questions come in three formats: mixed, one or more of 4 correct (the default, set
-  in Settings), exactly one correct, or true/false for each of 4 statements (K-prim); pick one when writing them, and
-  a lesson can have all three. The slides come first: most cards and questions test what is on the slides
-  (tagged 📄 on the slides; 🎙 when only said), with the lecture's explanation, and each points at the moment it
-  is said, not just when the slide comes up. Quiz yourself: what you know comes back less often. After each answer the moment of the
-  lecture plays right there, with its words. Export for Anki or as Markdown. Every lesson page has the same in
-  its **Study** tab (next to Transcript and Overview), playing the moment in its own player.
+- **Study**: flash cards and multiple-choice questions from all lessons at once, or from the lessons you pick
+  (see [Study](#study-flash-cards-and-multiple-choice-questions)).
 - **My notes**: the stars and notes of every lesson in one list.
 - **▶ plays right here**: every ▶ in the overview (a search hit, a dictionary entry, a note, a chapter, a
   question) opens a panel right under it with the slide, the video from that moment and what was said, so you
@@ -149,6 +154,54 @@ The Overview, for exam prep:
 Quiz progress is kept in each lesson's `notes/` folder (the lesson page has the same cards in its **Study** tab), the
 course's Ask history in `.afterclass-course/`. An `index.html` written
 there opens the course straight from the folder too (search, dictionary and quiz work, Ask doesn't).
+
+### Study: flash cards and multiple-choice questions
+
+A model writes flash cards and multiple-choice questions from each lecture, so you can test yourself before the exam.
+
+**Writing them.** Open a lesson's **Study** tab (next to Transcript and Overview), pick **Flash cards** or
+**Multiple choice** and press **Write cards** / **Write questions**. In a course, the Overview's **Study** tab has the
+same buttons for each lesson. It takes a few minutes per lesson; you can keep reading meanwhile. From the Terminal:
+
+```bash
+afterclass study Module/AfterClass                         # flash cards for every lesson that has none yet
+afterclass study Module/AfterClass --quiz                  # multiple-choice questions
+afterclass study Module/AfterClass --quiz --cards          # both
+afterclass study Module/AfterClass --quiz --format single  # pick the question format
+afterclass study "Module/AfterClass/Lesson 3.afterclass" --redo   # write new ones for one lesson
+```
+
+- **The slides come first.** Most cards and questions test what is on the slides (tagged 📄), the rest what was
+  only said (🎙). Each comes with the lecture's explanation and points at the moment it is said, not just when
+  the slide comes up.
+- **Question formats**: *mixed* (one or more of 4 options correct, the default), *exactly one correct*, or
+  *true/false for each of 4 statements* (K-prim). Pick one under **New questions** before writing, or set the
+  default in Settings. A lesson can have all three.
+- **Who writes them**: Settings → the study provider and a model each for cards and questions (by default your
+  Claude Code subscription, Sonnet for cards and Opus for questions, because wrong options that sound right need
+  the stronger model). Only text is sent, never the video. A local model works too.
+- **The lesson changed** (transcribed again, or a new deck that changed the slide text)? The button says **Rewrite (the lesson changed)**;
+  `--redo` does the same from the Terminal.
+
+**Using them.** The Study tab shows how many are **due**, **new** and **known well**, and asks one at a time:
+
+- **Flash cards**: read the question, answer in your head, **Show answer** (`Space`), then **Again** (`1`) or
+  **Knew it** (`2`).
+- **Multiple choice**: pick the options (click or `1`–`4`), **Check** (`Enter`), **Next** (`Enter`). With exactly one
+  correct, the first click answers. True/false: mark each statement, then Check. Your score for the round is shown
+  on top.
+- **After each answer** the moment of the lecture plays right there, with the slide and what was said, so you see
+  where it comes from. In a course, **Open in lesson ↗** takes you there.
+- **Repetition** (Leitner boxes, the five dots on each card): what you know comes back after 1, 3, 7, 14 and 30
+  days; what you don't comes back a few cards later in the same round. When nothing is due, **Practice all anyway**.
+- In a course, tick the lessons to study (just this week's, or all of them before the exam), and pick the order:
+  **By lesson** goes through them one after the other, in the order of each lecture; **Mixed** shuffles all
+  ticked lessons together. Either way, what is due comes before what is new.
+- **All cards / All questions** lists every one with its answer and a ▶ to its moment. **Export for Anki** gives a
+  file for Anki's File → Import; the course can also export them as Markdown.
+
+Progress is saved in each lesson's `notes/` folder, shared between the lesson page and the course, and never
+touched by a rebuild.
 
 ## What runs where
 
