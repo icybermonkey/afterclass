@@ -159,7 +159,7 @@ section > h2 { font-size: 18px; margin: 4px 0 12px; }
 .opts button { display: flex; gap: 10px; align-items: baseline; text-align: left; border: 1px solid var(--line); border-radius: 8px;
   padding: 8px 12px; background: var(--panel); font-size: 15px; }
 .opts button:not(:disabled):hover { border-color: var(--accent); }
-.opts button .k { font-weight: 700; color: var(--muted); min-width: 1.2em; }
+.opts button .k { font-weight: 700; color: var(--muted); min-width: 1.2em; flex: none; white-space: nowrap; }  /* ☐ A stays on one line */
 .opts button.sel { border-color: var(--accent); background: var(--accent-soft); }
 .opts .kp { display: flex; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; background: var(--panel); font-size: 15px; }
 .opts .kp .st { flex: 1; }
@@ -691,7 +691,9 @@ $("#dexport").onclick = () => {
 // Progress (shared with each lesson's Study tab) is saved in the lessons' notes/ folders with afterclass.
 let picked = new Set(JSON.parse(lsGet(KEY + ":picked") || "null") || C.lessons.map((_, i) => i));
 let smode = lsGet(KEY + ":smode") === "mc" ? "mc" : "cards";
-let sorder = lsGet(KEY + ":sorder") === "mixed" ? "mixed" : "lesson";  // a round lesson by lesson, or all mixed
+// a round lesson by lesson, or all mixed; per mode: multiple choice mixed, flash cards by lesson, unless picked
+const orderFor = m => { const v = lsGet(KEY + ":sorder:" + m); return v === "lesson" || v === "mixed" ? v : m === "mc" ? "mixed" : "lesson"; };
+let sorder = orderFor(smode);
 let queue = [], current = null, revealed = false, round = { right: 0, all: 0 };
 let hist = [], look = -1, graded = null;
 let refT = null;  // the lecture panel under the card shows this moment instead of the item's (an option's source)
@@ -825,13 +827,13 @@ function pickOpt(k) {  // a click or key 1-4
 }
 function setTF(k, v) { if (current) { Study.setTF(ans, k, v); drawFlash(); } }
 function setStudyMode(m) {
-  smode = m; lsSet(KEY + ":smode", m);
+  smode = m; lsSet(KEY + ":smode", m); sorder = orderFor(m);
   buildQueue(); drawStudy();
 }
 $("#sorder").onclick = e => {
   const b = e.target.closest("[data-sorder]");
   if (!b || b.dataset.sorder === sorder) return;
-  sorder = b.dataset.sorder; lsSet(KEY + ":sorder", sorder);
+  sorder = b.dataset.sorder; lsSet(KEY + ":sorder:" + smode, sorder);
   buildQueue(); next();
 };
 $("#smode").onclick = e => { const b = e.target.closest("[data-smode]"); if (b && b.dataset.smode !== smode) setStudyMode(b.dataset.smode); };
@@ -949,10 +951,12 @@ function drawFlash() {
   const head = headHtml(c);
   const more = `<span class="muted small" style="margin-left:auto">${queue.length} more in this round</span>`;
   if (smode === "mc") {
-    f.innerHTML = head + Study.html(c, ans, "why", ans.checked ? optRefs(c) : null) + (ans.checked ? explainHtml(c, ans) + peekHtml(c.lesson, refT ?? c.t) : "")
+    // the buttons right under the answer, the explanation and the lecture below them (no scrolling to go on)
+    f.innerHTML = head + Study.html(c, ans, "why", ans.checked ? optRefs(c) : null)
       + `<div class="row">${ans.checked ? `<button class="btn primary" id="nextq">Next <kbd>Enter</kbd></button>`
         : Study.format(c) === "single" ? `<span class="muted small">${Study.hint(c)}</span>`
-        : `<button class="btn primary" id="checkq" ${Study.ready(c, ans) ? "" : "disabled"}>Check <kbd>Enter</kbd></button><span class="muted small">${Study.hint(c)}</span>`}${more}</div>` + tools;
+        : `<button class="btn primary" id="checkq" ${Study.ready(c, ans) ? "" : "disabled"}>Check <kbd>Enter</kbd></button><span class="muted small">${Study.hint(c)}</span>`}${more}</div>` + tools
+      + (ans.checked ? explainHtml(c, ans) + peekHtml(c.lesson, refT ?? c.t) : "");
     f.querySelectorAll("[data-opt]").forEach(b => b.onclick = () => pickOpt(+b.dataset.opt));
     f.querySelectorAll("[data-tf]").forEach(b => b.onclick = () => setTF(+b.dataset.tf, b.dataset.v === "1"));
     const n = $("#nextq"); if (n) n.onclick = next;
@@ -960,10 +964,11 @@ function drawFlash() {
     const pk = f.querySelector(".peek"); if (pk) playAt(pk, refT ?? c.t, false);  // ready at the moment, not playing
     return;
   }
-  f.innerHTML = head + (revealed ? `<div class="fa">${esc(c.a)}</div>${explainHtml(c, null)}${peekHtml(c.lesson, refT ?? c.t)}` : "")
+  f.innerHTML = head + (revealed ? `<div class="fa">${esc(c.a)}</div>` : "")
     + `<div class="row">${revealed
       ? `<button class="btn again" id="again">Again <kbd>1</kbd></button><button class="btn knew" id="knew">Knew it <kbd>2</kbd></button>`
-      : `<button class="btn primary" id="reveal">Show answer <kbd>Space</kbd></button>`}${more}</div>` + tools;
+      : `<button class="btn primary" id="reveal">Show answer <kbd>Space</kbd></button>`}${more}</div>` + tools
+    + (revealed ? explainHtml(c, null) + peekHtml(c.lesson, refT ?? c.t) : "");
   if (revealed) {
     $("#again").onclick = () => grade(false); $("#knew").onclick = () => grade(true);
     const pk = f.querySelector(".peek"); if (pk) playAt(pk, refT ?? c.t, false);
@@ -980,12 +985,12 @@ function drawEarlier(f) {
   const e = hist[look], c = e.c;
   const how = smode === "mc" ? "" : `<div class="muted small" style="margin-top:6px">You said: <b>${e.knew ? "Knew it" : "Again"}</b></div>`;
   f.innerHTML = headHtml(c) + (smode === "mc" ? Study.html(c, e.ans, "why", optRefs(c)) : `<div class="fa">${esc(c.a)}</div>${how}`)
-    + explainHtml(c, e.ans) + peekHtml(c.lesson, refT ?? c.t)
     + `<div class="row"><button class="btn primary" data-st="current">Back to the current one <kbd>Enter</kbd></button>
       <span class="was">earlier: ${look + 1} of ${hist.length} answered this round</span></div>
     <div class="tools"><button class="btn" data-st="back" ${look > 0 ? "" : "disabled"}>← Back</button>
       <button class="btn" data-st="fwd">Forward →</button>
-      <button class="btn del" data-st="del" title="Don't ask this one any more (⌫)">Delete</button></div>`;
+      <button class="btn del" data-st="del" title="Don't ask this one any more (⌫)">Delete</button></div>`
+    + explainHtml(c, e.ans) + peekHtml(c.lesson, refT ?? c.t);
   const pk = f.querySelector(".peek"); if (pk) playAt(pk, refT ?? c.t, false);
 }
 const shown = () => look >= 0 ? hist[look] : current && { c: current, ans: smode === "mc" ? ans : null };

@@ -257,7 +257,7 @@ body.videofull #vctl { color: #ccc; }
 .fc .opts { display: flex; flex-direction: column; gap: 6px; }
 .fc .opts button { display: flex; gap: 8px; align-items: baseline; text-align: left; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: var(--panel); font-size: 14px; }
 .fc .opts button:not(:disabled):hover { border-color: var(--accent); }
-.fc .opts button .k { font-weight: 700; color: var(--muted); }
+.fc .opts button .k { font-weight: 700; color: var(--muted); flex: none; white-space: nowrap; }  /* ☐ A stays on one line */
 .fc .opts button.sel { border-color: var(--accent); background: var(--accent-soft); }
 .fc .opts .kp { display: flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: var(--panel); font-size: 14px; }
 .fc .opts .kp .st { flex: 1; }
@@ -1505,29 +1505,32 @@ function renderStudy() {
     h += `<div class="fc"><div class="fk">${sMode === "mc" ? Study.FORMATS[Study.format(c)] : esc(c.kind)}${Study.sourceTag(c)}${Study.boxes(sProgress[c.id])}</div>
       <div class="fq">${esc(c.q)}</div>`
       + (sMode === "mc" ? Study.html(c, e.ans, "fa", sOptRefs(c)) : `<div class="fa">${esc(c.a)}</div><div class="muted" style="font-size:12px">You said: <b>${e.knew ? "Knew it" : "Again"}</b></div>`)
-      + sExplainHtml(c, e.ans) + sRef(sRefT ?? c.t)
       + `<div class="row"><button class="btn primary" data-scur>Back to the current one <kbd>Enter</kbd></button>
         <span class="muted" style="margin-left:auto; font-size:12px">earlier: ${sLook + 1} of ${sHist.length} answered this round</span></div>
       <div class="tools">${back(sLook > 0)}<button class="btn" data-sfwd>Forward →</button>
-        <button class="btn del" data-sdel title="Don't ask this one any more (⌫)">Delete</button></div></div>`;
+        <button class="btn del" data-sdel title="Don't ask this one any more (⌫)">Delete</button></div>`
+      + sExplainHtml(c, e.ans) + sRef(sRefT ?? c.t) + `</div>`;
   } else if (sCur) {
     const c = sCur, p = sProgress[c.id];
     const more = `<span class="muted" style="margin-left:auto; font-size:12px">${sQueue.length} more</span>`;
     h += `<div class="fc"><div class="fk">${sMode === "mc" ? Study.FORMATS[Study.format(c)] : esc(c.kind)}${Study.sourceTag(c)}${Study.boxes(p)}</div>
       <div class="fq">${esc(c.q)}</div>`;
+    const tools = `<div class="tools">${back(sHist.length)}<button class="btn" data-sskip title="To the end of this round, not graded (→)">Skip →</button>
+      <button class="btn del" data-sdel title="Don't ask this one any more (⌫); undo, or bring it back from the list below">Delete</button></div>`;
+    // the buttons right under the answer, the explanation and the lecture below them (no scrolling to go on)
     if (sMode === "mc") {
-      h += Study.html(c, sAns, "fa", sAns.checked ? sOptRefs(c) : null) + (sAns.checked ? sExplainHtml(c, sAns) + sRef(sRefT ?? c.t) : "")
+      h += Study.html(c, sAns, "fa", sAns.checked ? sOptRefs(c) : null)
         + `<div class="row">${sAns.checked ? `<button class="btn primary" data-snext>Next <kbd>Enter</kbd></button>`
           : Study.format(c) === "single" ? `<span class="muted" style="font-size:12px">${Study.hint(c)}</span>`
-          : `<button class="btn primary" data-scheck ${Study.ready(c, sAns) ? "" : "disabled"}>Check <kbd>Enter</kbd></button><span class="muted" style="font-size:12px">${Study.hint(c)}</span>`}${more}</div></div>`;
+          : `<button class="btn primary" data-scheck ${Study.ready(c, sAns) ? "" : "disabled"}>Check <kbd>Enter</kbd></button><span class="muted" style="font-size:12px">${Study.hint(c)}</span>`}${more}</div>`
+        + tools + (sAns.checked ? sExplainHtml(c, sAns) + sRef(sRefT ?? c.t) : "") + `</div>`;
     } else {
-      h += (sShown ? `<div class="fa">${esc(c.a)}</div>${sExplainHtml(c, null)}${sRef(sRefT ?? c.t)}` : "")
+      h += (sShown ? `<div class="fa">${esc(c.a)}</div>` : "")
         + `<div class="row">${sShown
           ? `<button class="btn again" data-sgrade="0">Again <kbd>1</kbd></button><button class="btn knew" data-sgrade="1">Knew it <kbd>2</kbd></button>`
-          : `<button class="btn primary" data-sshow>Show answer <kbd>Space</kbd></button>`}${more}</div></div>`;
+          : `<button class="btn primary" data-sshow>Show answer <kbd>Space</kbd></button>`}${more}</div>`
+        + tools + (sShown ? sExplainHtml(c, null) + sRef(sRefT ?? c.t) : "") + `</div>`;
     }
-    h = h.replace(/<\/div>$/, `<div class="tools">${back(sHist.length)}<button class="btn" data-sskip title="To the end of this round, not graded (→)">Skip →</button>
-      <button class="btn del" data-sdel title="Don't ask this one any more (⌫); undo, or bring it back from the list below">Delete</button></div></div>`);
   } else {
     h += `<div class="fc"><p class="sempty">Nothing due right now. 🎉</p><div class="row">${live.length ? `<button class="btn" data-spractice>Practice all ${live.length} anyway</button>` : ""}${sHist.length ? back(true) : ""}</div></div>`;
   }
