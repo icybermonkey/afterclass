@@ -55,7 +55,7 @@ class ClaudeProvider(Provider):
             raise AfterclassError(f"Claude API: {_describe(e)}")
         return Usage(input_tokens=n, output_tokens=EXPECTED_OUTPUT, cost_usd=cost(model, n, EXPECTED_OUTPUT), model=model)
 
-    def run(self, system, prompt, schema, model, web=False):
+    def run(self, system, prompt, schema, model, web=False, brief=False):
         import json
 
         client = self._client()

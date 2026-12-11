@@ -140,6 +140,13 @@ section > h2 { font-size: 18px; margin: 4px 0 12px; }
 .flash .fa { font-size: 16px; border-top: 1px solid var(--line); padding-top: 12px; white-space: pre-wrap; }
 .flash .row { margin-top: auto; padding-top: 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .flash .row .btn { padding: 5px 16px; font-size: 14px; }
+.flash .tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.flash .tools .btn { padding: 2px 10px; font-size: 12px; }
+.flash .tools .btn[disabled] { opacity: .4; cursor: default; }
+.flash .tools .del:hover { color: var(--bad); border-color: var(--bad); }
+.flash .was { font-size: 12px; color: var(--muted); margin-left: auto; }
+.removed { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 8px; }
+.removed .qa { opacity: .7; }
 .again { border-color: var(--bad) !important; color: var(--bad); }
 .knew { border-color: var(--off) !important; color: var(--off); }
 .boxes { display: flex; gap: 3px; margin-left: auto; }
@@ -185,7 +192,28 @@ section > h2 { font-size: 18px; margin: 4px 0 12px; }
 .peek .pm { display: grid; gap: 8px; }
 .peek .pm.two { grid-template-columns: 1fr 1fr; }
 @media (max-width: 700px) { .peek .pm.two { grid-template-columns: 1fr; } }
-.peek .pslide { width: 100%; border-radius: 6px; border: 1px solid var(--line); background: #fff; display: block; }
+.peek .pslide { width: 100%; border-radius: 6px; border: 1px solid var(--line); background: #fff; display: block; cursor: zoom-in; }
+#lightbox { position: fixed; inset: 0; background: rgba(0, 0, 0, .85); display: flex; align-items: center; justify-content: center; z-index: 60; cursor: zoom-out; padding: 16px; }
+#lightbox.hidden { display: none; }
+#lightbox img { max-width: 100%; max-height: 100%; border-radius: 6px; background: #fff; }
+.opts button.linked { cursor: pointer; }
+.opts button.linked:hover, .opts .st.linked:hover { border-color: var(--accent); text-decoration: underline dotted; }
+.opts .st.linked { cursor: pointer; }
+.oref { margin-left: auto; padding-left: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.explain { margin: 10px 0 4px; }
+.explain .btn.ai { font-size: 13px; }
+.exbox { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 8px 10px; }
+.exbox .exh { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.exbox .exh .px { margin-left: auto; }
+.exmsg { margin: 6px 0; font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
+.exmsg.student { color: var(--muted); font-style: italic; }
+.exmsg.student::before { content: "You: "; font-style: normal; }
+.exmsg .exrefs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; white-space: normal; }
+.exmsg .exrefs button { font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; color: var(--muted); }
+.exmsg .exrefs button:hover { border-color: var(--accent); color: var(--fg); }
+.exmsg .exmeta { font-size: 11px; color: var(--muted); }
+.exq { display: flex; gap: 6px; margin-top: 6px; }
+.exq input { flex: 1; min-width: 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 13px; }
 .peek video { width: 100%; max-height: 360px; background: #000; border-radius: 6px; display: block; }
 .peek .reft { font-size: 13px; margin-top: 8px; max-height: 150px; overflow: auto; }
 .peek .reft p { margin: 0 0 4px; cursor: pointer; border-radius: 4px; padding: 1px 4px; }
@@ -213,6 +241,8 @@ details.list summary { cursor: pointer; font-weight: 600; margin: 18px 0 8px; }
 #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--fg); color: var(--bg);
   padding: 6px 14px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 50; }
 #toast.on { opacity: .95; }
+#toast.undo.on { pointer-events: auto; }
+#toast button { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 @media (max-width: 640px) {
   .hit { grid-template-columns: 56px minmax(0, 1fr); } .hit .kind { display: none; }
   .tools #mode { display: none; } #gsearch { display: none; }
@@ -306,6 +336,7 @@ details.list summary { cursor: pointer; font-weight: 600; margin: 18px 0 8px; }
   <p style="text-align:right; margin:0"><button class="btn" id="addclose">Close</button></p>
 </div>
 <div id="toast"></div>
+<div id="lightbox" class="hidden"><img alt=""></div>
 <script>/*STUDY_JS*/</script>
 <script>
 const C = /*COURSE_DATA*/;
@@ -326,7 +357,14 @@ const api = async (method, path, body) => {
   return d;
 };
 let toastTimer;
-function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), 2600); }
+function toast(msg, undo) {  // undo: a function, offered as a button for a few seconds
+  const t = $("#toast");
+  t.textContent = msg;
+  if (undo) { const b = document.createElement("button"); b.textContent = "Undo"; b.onclick = () => { undo(); t.classList.remove("on"); }; t.append(" · ", b); }
+  t.classList.toggle("undo", !!undo);
+  t.classList.add("on");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), undo ? 7000 : 2600);
+}
 function download(name, text, type = "text/markdown") {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], { type: type + ";charset=utf-8" }));
@@ -655,6 +693,10 @@ let picked = new Set(JSON.parse(lsGet(KEY + ":picked") || "null") || C.lessons.m
 let smode = lsGet(KEY + ":smode") === "mc" ? "mc" : "cards";
 let sorder = lsGet(KEY + ":sorder") === "mixed" ? "mixed" : "lesson";  // a round lesson by lesson, or all mixed
 let queue = [], current = null, revealed = false, round = { right: 0, all: 0 };
+let hist = [], look = -1, graded = null;
+let refT = null;  // the lecture panel under the card shows this moment instead of the item's (an option's source)
+const chats = new Map();  // item id -> the explanation chat: {msgs: [{role, text, main, sources, meta}], busy, error, confirm, draft}
+const refsOf = new WeakMap();  // a question as shown (options shuffled) -> where each option comes from  // answered this round ({c, knew, ans}), the one looked at (-1: the current), the current one's result
 let ans = Study.blank();  // the multiple-choice answer being given
 const qfmt = $("#qfmt");
 qfmt.value = lsGet(KEY + ":qfmt") || "";
@@ -679,13 +721,95 @@ function saveProgress() {
 }
 const all = () => smode === "mc" ? (C.quiz || []) : C.cards;
 const count = l => smode === "mc" ? l.quiz : l.study;
-const pool = () => all().filter(c => picked.has(c.lesson));
+const picks = () => all().filter(c => picked.has(c.lesson));
+const pool = () => Study.live(picks(), progress);  // without the removed ones
 function buildQueue() {
   queue = Study.arrange(Study.queue(pool(), progress), progress, sorder);
   current = null; revealed = false; ans = Study.blank(); round = { right: 0, all: 0 };
+  hist = []; look = -1; graded = null;
 }
-function next() { current = queue.shift() || null; revealed = false; ans = Study.blank(); drawFlash(); }
-function record(item, knew) { Study.grade(progress, queue, item, knew); saveProgress(); }
+function next() {
+  if (graded) { hist.push(graded); graded = null; }
+  const c = queue.shift() || null;
+  current = c && smode === "mc" ? Study.shuffled(c) : c;  // A-D in a new order every time it comes
+  revealed = false; ans = Study.blank(); look = -1; refT = null; drawFlash();
+}
+function record(item, knew) { Study.grade(progress, queue, item, knew); graded = { c: item, knew, ans: smode === "mc" ? ans : null }; saveProgress(); }
+// skip: to the end of this round, not graded
+function skip() {
+  if (!current || look >= 0) return;
+  if (graded) return next();  // already answered: just go on
+  if (!queue.length) return toast("This is the last one in this round");
+  queue.push(current); current = null; next();
+}
+// back through the ones answered this round (read only), forward again to the current one
+function back() { if (hist.length) { look = look < 0 ? hist.length - 1 : Math.max(0, look - 1); refT = null; drawFlash(); } }
+function forward() { if (look >= 0) { look = look + 1 >= hist.length ? -1 : look + 1; refT = null; drawFlash(); } }
+function toCurrent() { if (look >= 0) { look = -1; refT = null; drawFlash(); } }
+// where each option of a question comes from (searched in its lesson, once per question shown)
+function optRefs(c) {
+  if (!refsOf.has(c)) refsOf.set(c, Study.refs(c, P.filter(p => p.l === c.lesson && (p.kind === "slide" || p.kind === "speech"))));
+  return refsOf.get(c);
+}
+/* ---- "Why is my answer wrong?": a chat with the model about one card or question, with the lecture's
+   passages around it; its answers point at moments (they open in the panel under the card) ---- */
+function givenOf(c, a) {
+  if (!c.options || !a) return {};
+  if (Study.format(c) === "kprim") return { tf: Object.fromEntries(c.options.map((o, k) => [o, a.tf[k]]).filter(([, v]) => v !== null)) };
+  return { chosen: [...a.sel].map(k => c.options[k]) };
+}
+function explainHtml(c, a) {
+  if (!SERVER) return "";
+  const ch = chats.get(c.id);
+  const wrong = c.options && a && a.checked && !Study.right(c, a);
+  if (!ch) return `<div class="explain"><button class="btn ai" data-ex="start">✦ ${wrong ? "Why is my answer wrong?" : "Explain it"}</button></div>`;
+  const chip = (t, main) => `<button data-oref="${t}" title="Show this moment below">${main ? "▶" : "↪"} ${fmt(t)}</button>`;
+  const msgs = ch.msgs.map(m => m.role === "student" ? `<div class="exmsg student">${esc(m.text)}</div>`
+    : `<div class="exmsg">${esc(m.text)}${m.main != null || (m.sources || []).length ? `<div class="exrefs">${m.main != null ? chip(m.main, true) : ""}${(m.sources || []).map(x => chip(x.t)).join("")}</div>` : ""}
+       ${m.meta ? `<div class="exmeta">${esc(m.meta)}</div>` : ""}</div>`).join("");
+  const state = ch.busy ? `<div class="exmsg muted">Thinking…</div>`
+    : ch.confirm ? `<div class="exmsg">Ask ${esc(ch.confirm)} <span class="tag on">online</span>? Only text is sent (the question, your answer and the lecture's words).
+        <button class="btn primary" data-ex="yes">Ask</button> <button class="btn" data-ex="no">Cancel</button></div>`
+    : ch.error ? `<div class="exmsg" style="color:var(--bad)">Couldn't explain: ${esc(ch.error)} <button class="btn" data-ex="retry">Try again</button></div>` : "";
+  return `<div class="explain"><div class="exbox"><div class="exh">✦ Explanation from the lecture<button class="px" data-ex="close" title="Close">×</button></div>${msgs}${state}
+    <form class="exq" data-ex-form><input placeholder="Ask a follow-up question…" value="${esc(ch.draft || "")}" ${ch.busy ? "disabled" : ""}><button class="btn" ${ch.busy ? "disabled" : ""}>Send</button></form></div></div>`;
+}
+async function explainAsk(c, a, message, confirmed = false) {
+  let ch = chats.get(c.id);
+  if (!ch) { ch = { msgs: [] }; chats.set(c.id, ch); }
+  const first = !ch.msgs.length;
+  message = message || (first ? (c.options && a && a.checked && !Study.right(c, a) ? "Why is my answer wrong?" : "Explain this to me.") : "");
+  if (!message) return;
+  if (!confirmed) ch.msgs.push({ role: "student", text: message });
+  ch.busy = true; ch.error = ch.confirm = null; ch.draft = ""; ch.pending = { a, message };
+  drawFlash();
+  try {
+    const r = await api("POST", "/api/course/explain", { lesson: L(c.lesson).name, kind: smode === "mc" ? "quiz" : "cards", id: c.id,
+      given: givenOf(c, a), chat: ch.msgs.slice(0, -1).map(m => ({ role: m.role, text: m.text })), message, confirm_online: confirmed });
+    if (r.needs_confirm) ch.confirm = r.label;
+    else if (!r.cancelled) ch.msgs.push({ role: "tutor", text: r.answer, main: r.main_time, sources: r.sources,
+      meta: `${r.in_lesson === false ? "partly beyond the lecture · " : ""}${r.model || r.provider || ""}${r.online ? " · online" : ""}` });
+  } catch (e) { ch.error = e.message; }
+  ch.busy = false;
+  if ((look >= 0 ? hist[look].c : current) && (look >= 0 ? hist[look].c : current).id === c.id) drawFlash();
+}
+// remove a card or question from studying (all pages); Undo, or bring it back from the list below
+function removeItem(c) {
+  Study.remove(progress, c);
+  queue = queue.filter(x => x.id !== c.id);
+  hist = hist.filter(h => h.c.id !== c.id);
+  if (graded && graded.c.id === c.id) graded = null;
+  saveProgress(); drawQList();
+  toast(smode === "mc" ? "Question removed" : "Card removed", () => restoreItem(c));
+  if (current && current.id === c.id) { current = null; next(); }
+  else { look = Math.min(look, hist.length - 1); drawFlash(); }
+}
+function restoreItem(c) {
+  Study.restore(progress, c);
+  if (!queue.some(x => x.id === c.id) && !(current && current.id === c.id)) queue.push(c);
+  saveProgress(); drawQList();
+  if (!current && look < 0) next(); else drawFlash();
+}
 function grade(knew) { if (current) { record(current, knew); next(); } }
 function check() {
   if (!current || ans.checked || smode !== "mc" || !Study.ready(current, ans)) return;
@@ -789,6 +913,13 @@ document.addEventListener("click", e => {
   else { const line = e.target.closest("[data-seek]"); if (line) { setOpen(p, true); playAt(p, +line.dataset.seek); } }
 });
 const srcTag = Study.sourceTag;
+document.addEventListener("click", e => {  // a slide in a lecture panel: big; a click or Esc closes it
+  const lb = $("#lightbox");
+  if (e.target.closest("#lightbox")) { lb.classList.add("hidden"); return; }
+  const img = e.target.closest(".peek .pslide");
+  if (img) { $("#lightbox img").src = img.src; lb.classList.remove("hidden"); }
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#lightbox").classList.contains("hidden")) { e.preventDefault(); e.stopImmediatePropagation(); $("#lightbox").classList.add("hidden"); } }, true);
 const pauseInline = () => document.querySelectorAll("main video").forEach(v => v.pause());
 function drawFlash() {
   drawStats();
@@ -801,42 +932,115 @@ function drawFlash() {
       : `Run <code>afterclass study${smode === "mc" ? " --quiz" : ""} '${esc(C.folder)}'</code> or open the course in AfterClass`} to let a model write them from the lectures.</p>`;
     return;
   }
+  if (look >= 0) return drawEarlier(f);
   if (!current) {
     const total = pool().length;
     f.innerHTML = `<p class="empty-state">${total ? "Nothing due right now. 🎉" : "Pick lessons with " + WHAT[smode][0] + " above."}</p>
-      ${total ? `<div class="row" style="justify-content:center"><button class="btn" id="practice">Practice all ${total} anyway</button></div>` : ""}`;
+      ${total ? `<div class="row" style="justify-content:center"><button class="btn" id="practice">Practice all ${total} anyway</button></div>` : ""}
+      ${hist.length ? `<div class="tools" style="justify-content:center"><button class="btn" data-st="back">← Back <kbd>←</kbd></button></div>` : ""}`;
     const pr = $("#practice");
     if (pr) pr.onclick = () => { queue = Study.arrange(pool(), {}, sorder); next(); };
     return;
   }
-  const c = current, p = progress[c.id];
-  const head = `<div class="from">${lt(c.lesson)}<span>${esc(L(c.lesson).title)}</span>${c.kind && smode === "cards" ? `<span class="muted">· ${esc(c.kind)}</span>` : ""}${srcTag(c)}
-      ${Study.boxes(p)}</div>
-    <div class="fq">${esc(c.q)}</div>${smode === "mc" ? `<div class="muted small" style="margin:-4px 0 8px">${Study.FORMATS[Study.format(c)]}</div>` : ""}`;
+  const c = current;
+  const tools = `<div class="tools"><button class="btn" data-st="back" ${hist.length ? "" : "disabled"} title="The one before (←)">← Back</button>
+      <button class="btn" data-st="skip" title="To the end of this round, not graded (→)">Skip →</button>
+      <button class="btn del" data-st="del" title="Don't ask this one any more (⌫); undo, or bring it back from the list below">Delete</button></div>`;
+  const head = headHtml(c);
   const more = `<span class="muted small" style="margin-left:auto">${queue.length} more in this round</span>`;
   if (smode === "mc") {
-    f.innerHTML = head + Study.html(c, ans) + (ans.checked ? peekHtml(c.lesson, c.t) : "")
+    f.innerHTML = head + Study.html(c, ans, "why", ans.checked ? optRefs(c) : null) + (ans.checked ? explainHtml(c, ans) + peekHtml(c.lesson, refT ?? c.t) : "")
       + `<div class="row">${ans.checked ? `<button class="btn primary" id="nextq">Next <kbd>Enter</kbd></button>`
         : Study.format(c) === "single" ? `<span class="muted small">${Study.hint(c)}</span>`
-        : `<button class="btn primary" id="checkq" ${Study.ready(c, ans) ? "" : "disabled"}>Check <kbd>Enter</kbd></button><span class="muted small">${Study.hint(c)}</span>`}${more}</div>`;
+        : `<button class="btn primary" id="checkq" ${Study.ready(c, ans) ? "" : "disabled"}>Check <kbd>Enter</kbd></button><span class="muted small">${Study.hint(c)}</span>`}${more}</div>` + tools;
     f.querySelectorAll("[data-opt]").forEach(b => b.onclick = () => pickOpt(+b.dataset.opt));
     f.querySelectorAll("[data-tf]").forEach(b => b.onclick = () => setTF(+b.dataset.tf, b.dataset.v === "1"));
     const n = $("#nextq"); if (n) n.onclick = next;
     const ch = $("#checkq"); if (ch) ch.onclick = check;
-    const pk = f.querySelector(".peek"); if (pk) playAt(pk, c.t, false);  // ready at the moment, not playing
+    const pk = f.querySelector(".peek"); if (pk) playAt(pk, refT ?? c.t, false);  // ready at the moment, not playing
     return;
   }
-  f.innerHTML = head + (revealed ? `<div class="fa">${esc(c.a)}</div>${peekHtml(c.lesson, c.t)}` : "")
+  f.innerHTML = head + (revealed ? `<div class="fa">${esc(c.a)}</div>${explainHtml(c, null)}${peekHtml(c.lesson, refT ?? c.t)}` : "")
     + `<div class="row">${revealed
       ? `<button class="btn again" id="again">Again <kbd>1</kbd></button><button class="btn knew" id="knew">Knew it <kbd>2</kbd></button>`
-      : `<button class="btn primary" id="reveal">Show answer <kbd>Space</kbd></button>`}${more}</div>`;
+      : `<button class="btn primary" id="reveal">Show answer <kbd>Space</kbd></button>`}${more}</div>` + tools;
   if (revealed) {
     $("#again").onclick = () => grade(false); $("#knew").onclick = () => grade(true);
-    const pk = f.querySelector(".peek"); if (pk) playAt(pk, c.t, false);
+    const pk = f.querySelector(".peek"); if (pk) playAt(pk, refT ?? c.t, false);
   } else $("#reveal").onclick = () => { revealed = true; drawFlash(); };
 }
+function headHtml(c) {
+  const p = progress[c.id];
+  return `<div class="from">${lt(c.lesson)}<span>${esc(L(c.lesson).title)}</span>${c.kind && smode === "cards" ? `<span class="muted">· ${esc(c.kind)}</span>` : ""}${srcTag(c)}
+      ${Study.boxes(p)}</div>
+    <div class="fq">${esc(c.q)}</div>${smode === "mc" ? `<div class="muted small" style="margin:-4px 0 8px">${Study.FORMATS[Study.format(c)]}</div>` : ""}`;
+}
+// one answered earlier this round, read only: the answer, how it went, the lecture's moment
+function drawEarlier(f) {
+  const e = hist[look], c = e.c;
+  const how = smode === "mc" ? "" : `<div class="muted small" style="margin-top:6px">You said: <b>${e.knew ? "Knew it" : "Again"}</b></div>`;
+  f.innerHTML = headHtml(c) + (smode === "mc" ? Study.html(c, e.ans, "why", optRefs(c)) : `<div class="fa">${esc(c.a)}</div>${how}`)
+    + explainHtml(c, e.ans) + peekHtml(c.lesson, refT ?? c.t)
+    + `<div class="row"><button class="btn primary" data-st="current">Back to the current one <kbd>Enter</kbd></button>
+      <span class="was">earlier: ${look + 1} of ${hist.length} answered this round</span></div>
+    <div class="tools"><button class="btn" data-st="back" ${look > 0 ? "" : "disabled"}>← Back</button>
+      <button class="btn" data-st="fwd">Forward →</button>
+      <button class="btn del" data-st="del" title="Don't ask this one any more (⌫)">Delete</button></div>`;
+  const pk = f.querySelector(".peek"); if (pk) playAt(pk, refT ?? c.t, false);
+}
+const shown = () => look >= 0 ? hist[look] : current && { c: current, ans: smode === "mc" ? ans : null };
+function showRef(t) {  // an option's source or a moment of the explanation: in the panel under the card
+  refT = t; drawFlash();
+  const pk = $("#flash .peek");
+  if (pk) { setOpen(pk, true); playAt(pk, t, false); pk.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+}
+$("#flash").addEventListener("input", e => {
+  const s = shown();
+  if (s && e.target.closest("[data-ex-form]") && chats.has(s.c.id)) chats.get(s.c.id).draft = e.target.value;
+});
+$("#flash").addEventListener("submit", e => {
+  if (!e.target.closest("[data-ex-form]")) return;
+  e.preventDefault();
+  const s = shown(), text = e.target.querySelector("input").value.trim();
+  if (s && text) explainAsk(s.c, s.ans, text);
+});
+$("#flash").addEventListener("click", e => {
+  const r = e.target.closest("[data-oref]");
+  if (r) { e.preventDefault(); return showRef(+r.dataset.oref); }
+  const x = e.target.closest("[data-ex]");
+  if (x) {
+    const s = shown();
+    if (!s) return;
+    const ch = chats.get(s.c.id), act = x.dataset.ex;
+    if (act === "start") explainAsk(s.c, s.ans);
+    else if (act === "close") { chats.delete(s.c.id); drawFlash(); }
+    else if (act === "no") { if (ch) { ch.confirm = null; if (ch.msgs.length && ch.msgs.at(-1).role === "student") ch.msgs.pop(); if (!ch.msgs.length) chats.delete(s.c.id); } drawFlash(); }
+    else if (act === "yes" && ch && ch.pending) explainAsk(s.c, s.ans, ch.pending.message, true);
+    else if (act === "retry" && ch && ch.pending) { ch.msgs.pop(); explainAsk(s.c, s.ans, ch.pending.message); }
+    return;
+  }
+  const b = e.target.closest("[data-st]");
+  if (!b || b.disabled) return;
+  const act = b.dataset.st;
+  if (act === "back") back();
+  else if (act === "fwd") forward();
+  else if (act === "current") toCurrent();
+  else if (act === "skip") skip();
+  else if (act === "del") { const c = look >= 0 ? hist[look].c : current; if (c) removeItem(c); }
+});
 document.addEventListener("keydown", e => {
-  if (tab !== "study" || view !== "overview" || !current || !Study.plainKey(e)) return;
+  if (tab !== "study" || view !== "overview" || !Study.plainKey(e)) return;
+  if (look >= 0) {  // looking at an earlier one
+    if (e.key === "ArrowLeft") { e.preventDefault(); back(); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); forward(); }
+    else if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); toCurrent(); }
+    else if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); removeItem(hist[look].c); }
+    return;
+  }
+  if (e.key === "ArrowLeft" && hist.length) { e.preventDefault(); return back(); }
+  if (!current) return;
+  if (e.key === "ArrowRight") { e.preventDefault(); return skip(); }
+  if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); return removeItem(current); }
   if (smode === "mc") {
     if (!ans.checked && /^[1-4]$/.test(e.key)) { e.preventDefault(); pickOpt(+e.key - 1); }
     else if (!ans.checked && e.key === "Enter") { e.preventDefault(); check(); }
@@ -918,13 +1122,21 @@ async function reload() {
   drawAll();
 }
 function drawQList() {
-  const items = pool();
+  const items = pool(), gone = Study.removed(picks(), progress);
   $("#qwhat").textContent = WHAT[smode][0];
   $("#qcount").textContent = items.length;
   $("#qlist").innerHTML = items.map(c => smode === "mc"
     ? `<div class="qa"><div class="q">${lt(c.lesson)}${esc(c.q)} <span class="muted small">(${Study.FORMATS[Study.format(c)]})</span>${srcTag(c)} ${go(c.lesson, c.t)}</div><div>${esc(Study.solution(c)).replace(/\n/g, "<br>")}</div>${c.why ? `<div class="muted small">${esc(c.why)}</div>` : ""}</div>`
-    : `<div class="qa"><div class="q">${lt(c.lesson)}${esc(c.q)}${srcTag(c)} ${go(c.lesson, c.t)}</div><div>${esc(c.a)}</div></div>`).join("");
+    : `<div class="qa"><div class="q">${lt(c.lesson)}${esc(c.q)}${srcTag(c)} ${go(c.lesson, c.t)}</div><div>${esc(c.a)}</div></div>`).join("")
+    + (gone.length ? `<div class="removed"><h4 style="margin:4px 0">Removed (${gone.length})</h4>${gone.map(c =>
+      `<div class="qa"><div class="q">${lt(c.lesson)}${esc(c.q)} <button class="btn" data-restore="${esc(c.id)}">Bring back</button></div></div>`).join("")}</div>` : "");
 }
+$("#qlist").addEventListener("click", e => {
+  const b = e.target.closest("[data-restore]");
+  if (!b) return;
+  const c = picks().find(x => x.id === b.dataset.restore);
+  if (c) { restoreItem(c); toast(smode === "mc" ? "Question back" : "Card back"); }
+});
 function drawStudy() { drawPick(); drawQList(); if (!current) { buildQueue(); next(); } else drawFlash(); }
 $("#anki").onclick = () => {
   const rows = pool().map(c => Study.anki(c, `${slug(C.title).replace(/ /g, "_")}::L${c.lesson + 1}`));

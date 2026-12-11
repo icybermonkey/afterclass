@@ -266,6 +266,31 @@ def ask_payload(app, body):
     return result
 
 
+def explain_payload(app, folder, lesson, body):
+    """Why is my answer wrong? A study item of the lesson in `folder` (found by id, so the page can't change the
+    question or its answer), what the student answered, the conversation so far and the new message."""
+    from . import ask
+    from .ai import cancel
+    from .ai.registry import is_online
+    from .steps import study
+
+    items = study.quiz_for(folder) if body.get("kind") == "quiz" else study.cards_for(folder)
+    item = next((x for x in items if x["id"] == str(body.get("id") or "")), None)
+    if item is None:
+        raise KeyError("no such card or question (written anew meanwhile?)")
+    provider, model = ask_provider("lesson", body)
+    if isinstance(provider, dict):
+        return provider  # needs a click before going online
+    given = body.get("given") if isinstance(body.get("given"), dict) else {}
+    try:
+        with cancel.asking(str(body.get("req") or "")[:64]):
+            result = ask.explain(lesson, item, given, body.get("chat"), body.get("message"), provider, model)
+    except cancel.Cancelled:
+        return {"cancelled": True}
+    result["online"] = bool(provider and is_online(provider))
+    return result
+
+
 # --- the course page (all lessons of a module) ---------------------------------------------
 
 
@@ -514,6 +539,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/study" and method == "POST":
             r = start_study(app, app.folder, app.lesson(), self._body(), after=lambda: refresh(app.folder))
             return self._json(r if r.get("needs_confirm") else lesson_study(app))
+        if path == "/api/study/explain" and method == "POST":
+            lesson = {**app.lesson(), "speaker_corrections": read_json(app.notes_path, {})}
+            return self._json(explain_payload(app, app.folder, lesson, self._body()))
         if path == "/api/study/progress" and method == "PUT":
             with app.lock:
                 progress, forget = study.progress_body(self._body())
@@ -554,6 +582,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"progress": app.course.save_progress(progress, forget)})
         if path == "/api/course/study" and method == "POST":
             return self._json(study_payload(app, self._body()))
+        if path == "/api/course/explain" and method == "POST":
+            body = self._body()
+            folder = Path(course_lesson(app, body)["folder"])
+            lesson = {**read_json(folder / "data" / "lesson.json", {}),
+                      "speaker_corrections": read_json(folder / "notes" / "notes.json", {})}
+            return self._json(explain_payload(app, folder, lesson, body))
         if path == "/api/course/jobs" and method == "GET":
             return self._json({"jobs": app.jobs})
         if path == "/api/course/open" and method == "POST":

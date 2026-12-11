@@ -5,7 +5,7 @@ import math
 import re
 from collections import Counter
 
-from .ai.schema import AskAnswer, json_schema
+from .ai.schema import AskAnswer, ExplainAnswer, json_schema
 from .steps.speakers import corrections, display_name, resolve
 from .ui import AfterclassError, fmt_time
 
@@ -180,4 +180,120 @@ def answer(lesson, question, provider=None, model="", t=None, mode="lesson"):
                    if main is not None else {round(x, 1) for x in result.sources if 0 <= x <= duration})
     return {"answer": result.answer, "main_time": round(main, 1) if main is not None else None,
             "sources": [source(x) for x in times[:6]], "in_lesson": result.in_lesson and mode == "lesson",
+            "provider": provider.name, "model": usage.model or model}
+
+
+# --- explaining a study card or a multiple-choice question ------------------------------------------
+
+EXPLAIN_SYSTEM = """You are a patient tutor. A student is studying one recorded lecture with flash cards and
+multiple-choice questions written from it. You get the lecture passages around the item (transcript with
+times, slide text, glossary), the item itself with the correct answer, what the student answered, and the
+conversation so far. Answer the student's last message.
+
+For the first explanation of a multiple-choice question: only the options marked "(MISTAKE)", one "- " line
+each with its letter, 1-2 sentences why it is right or wrong the way the lecture
+explains it (with the time, e.g. "at 01:07:47"); skip the options the student got right. End with the key
+idea in one sentence (never write the word MISTAKE). If the student was right, confirm why in 2-3 sentences. For a flash card: explain the answer and how it connects to the lecture; if the student says what
+they thought, say what was right or missing in it. Follow-up questions: answer them directly.
+
+Ground everything in the passages and say where it comes from ("the slide on X", "the lecturer's example of
+Y"). Put the start time (seconds) of the best passage into main_time and others you used into sources. If the
+passages don't cover something, say so and answer from general knowledge, marked as such, and set in_lesson
+to false. If the stored answer itself looks wrong given the lecture, say so plainly. Never invent lecture
+content. Be brief: at most about 150 words, no repetition. Answer in the language of the item, plain text,
+no markdown headings."""
+
+LETTERS = "ABCD"
+
+
+def item_text(item, given):
+    """The item, the correct answer and the student's answer, as the model reads it."""
+    if item.get("options") is None:  # a flash card
+        out = f"FLASH CARD\nQuestion: {item['q']}\nAnswer: {item['a']}"
+        thought = str((given or {}).get("thought") or "").strip()[:1000]
+        return out + (f"\nWhat the student thought: {thought}" if thought else "\n(The student only revealed the answer.)")
+    fmt = item.get("format", "single")
+    right = set(item.get("answers") or [])
+    given = given or {}
+    chosen = {str(x) for x in given.get("chosen") or []}
+    marked = {str(k): v for k, v in (given.get("tf") or {}).items() if isinstance(v, bool)}
+    kind = {"single": "exactly one option is correct", "multi": "one or more options are correct",
+            "kprim": "each statement is true or false"}.get(fmt, "")
+    lines = [f"MULTIPLE-CHOICE QUESTION ({kind})", f"Question: {item['q']}"]
+    wrong = 0
+    for k, o in enumerate(item["options"]):
+        if fmt == "kprim":
+            said = marked.get(o)
+            ok = said is (k in right)
+            student = "not answered" if said is None else f"student said {'true' if said else 'false'}"
+            lines.append(f"{k + 1}. {o} -> {'TRUE' if k in right else 'FALSE'}; {student}{'' if ok else ' (MISTAKE)'}")
+        else:
+            picked = o in chosen
+            ok = picked == (k in right)
+            lines.append(f"{LETTERS[k]}) {o} -> {'CORRECT' if k in right else 'incorrect'}; "
+                         f"{'student chose it' if picked else 'student did not choose it'}{'' if ok else ' (MISTAKE)'}")
+        wrong += not ok
+    lines.append(f"The student made {wrong} mistake(s)." if wrong else "The student answered everything correctly.")
+    if item.get("why"):
+        lines.append(f"Stored explanation: {item['why']}")
+    return "\n".join(lines)
+
+
+def explain_context(lesson, item, k=8):
+    """Lecture passages for an item: the moment it points at (and the slide shown then), plus search hits."""
+    index = Index(passages(lesson))
+    t = float(item.get("t") or 0)
+    query = " ".join([item["q"], item.get("a", ""), *(item.get("options") or [])])
+    hits = index.search(query, k=k)
+    near = [p for p in index.items if p["kind"] == "speech" and t - 20 <= p["t"] <= t + 150][:6]
+    slide = [p for p in index.items if p["kind"] == "slide" and p["t"] <= t + 1]
+    chosen = hits + [p for p in near + slide[-1:] if p not in hits]
+    lines = []
+    for p in sorted(chosen, key=lambda p: p["t"]):
+        label = {"slide": "SLIDE", "glossary": "GLOSSARY"}.get(p["kind"]) or speaker_label(lesson, p.get("speaker")) or "SPEECH"
+        lines.append(f"[{p['t']:.0f}s = {fmt_time(p['t'])} | {label}] {p['text']}")
+    chapters = "\n".join(f"- {c['title']}" for c in lesson.get("chapters", []))
+    return chosen, (f"Lecture: {lesson.get('title')}\nChapters:\n{chapters}\n\nThe item points at "
+                   f"{t:.0f}s = {fmt_time(t)}.\n\nPassages:\n" + "\n".join(lines))
+
+
+def clean_chat(chat, limit=12):
+    """The conversation so far from the page: [{role: student|tutor, text}], the last few turns."""
+    out = []
+    for m in chat if isinstance(chat, list) else []:
+        if isinstance(m, dict) and m.get("role") in ("student", "tutor") and str(m.get("text") or "").strip():
+            out.append({"role": m["role"], "text": str(m["text"]).strip()[:3000]})
+    return out[-limit:]
+
+
+def explain(lesson, item, given, chat, message, provider, model=""):
+    """Explain a study item to the student (why their answer is wrong), or answer a follow-up question.
+    Returns {answer, main_time, sources: [{t, text}], in_lesson, provider, model}."""
+    if provider is None:
+        raise AfterclassError("no model to explain it: start a local model, or allow online answers in the settings")
+    shown, ctx = explain_context(lesson, item)
+    convo = "\n".join(f"{'Student' if m['role'] == 'student' else 'Tutor'}: {m['text']}" for m in clean_chat(chat))
+    message = str(message or "").strip()[:2000] or (
+        "Why is my answer wrong?" if item.get("options") is not None else "Explain this answer to me.")
+    prompt = (f"{ctx}\n\n{item_text(item, given)}\n\n" + (f"Conversation so far:\n{convo}\n\n" if convo else "")
+              + f"Student: {message}")
+    data, usage = provider.run(EXPLAIN_SYSTEM, prompt, json_schema(ExplainAnswer), model, brief=True)
+    try:
+        result = ExplainAnswer.model_validate(data)
+    except Exception:
+        raise AfterclassError("the model's answer did not have the expected format")
+
+    def near(t_):  # only moments of passages the model was shown (it may write 0 or a made-up time for "none")
+        p = min(shown, key=lambda p: abs(p["t"] - t_), default=None) if t_ >= 0 else None
+        return p if p is not None and abs(p["t"] - t_) <= 10 else None
+
+    def source(t_):
+        p = near(t_)
+        return {"t": round(t_, 1), "text": p["text"][:200] if p else ""}
+
+    main = result.main_time if near(result.main_time) else None
+    times = sorted({round(x, 1) for x in result.sources if near(x) and (main is None or abs(x - main) > 2)})
+    text = re.sub(r"\s*\((?:MISTAKE|mistake)\)", "", result.answer).strip()  # the marker from the prompt, echoed
+    return {"answer": text, "main_time": round(main, 1) if main is not None else None,
+            "sources": [source(x) for x in times[:6]], "in_lesson": result.in_lesson,
             "provider": provider.name, "model": usage.model or model}

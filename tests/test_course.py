@@ -83,7 +83,7 @@ class Fake(Provider):
     def available(self):
         return True, ""
 
-    def run(self, system, prompt, schema, model, web=False):
+    def run(self, system, prompt, schema, model, web=False, brief=False):
         self.prompts.append(prompt)
         self.systems.append(system)
         return self.reply, Usage(10, 5, None, "m")
@@ -360,6 +360,19 @@ def test_progress_from_two_pages_is_merged(course_dir):
     assert study.progress_body({b: saved[b]}) == ({b: saved[b]}, [])  # pages built before: just the map
 
 
+def test_removed_items_are_kept_and_can_come_back(course_dir):
+    folder = course_dir / "Module 2.afterclass"
+    study.run(folder, Fake(quiz_reply()), "m", "quiz")
+    a = study.quiz_for(folder)[0]["id"]
+    assert course.clean_progress({a: {"box": 1, "due": 2, "n": 1, "gone": "yes"}})[a] == {"box": 1, "due": 2.0, "n": 1}
+    study.save_progress(folder, {a: {"box": 2, "due": 5, "n": 2}})
+    # removed on one page (one more review, so it wins), the other page's older copy doesn't bring it back
+    assert study.save_progress(folder, {a: {"box": 2, "due": 5, "n": 3, "gone": True}})[a]["gone"] is True
+    assert study.save_progress(folder, {a: {"box": 2, "due": 5, "n": 2}})[a]["gone"] is True
+    # brought back: again one more
+    assert "gone" not in study.save_progress(folder, {a: {"box": 2, "due": 5, "n": 4}})[a]
+
+
 def test_course_progress_merges_and_forgets(course_dir):
     folder = course_dir / "Module 2.afterclass"
     study.run(folder, Fake(quiz_reply()), "m", "quiz")
@@ -454,3 +467,57 @@ console.log("ok");
 """)
     r = subprocess.run(["node", str(test)], capture_output=True, text=True, check=False)
     assert r.returncode == 0 and "ok" in r.stdout, r.stderr
+
+
+def test_explain_a_wrong_answer_and_a_follow_up(course_dir, monkeypatch):
+    folder = course_dir / "Module 2.afterclass"
+    study.run(folder, Fake(quiz_reply()), "m", "quiz")
+    q = study.quiz_for(folder)[0]
+    right = q["options"][q["answers"][0]]
+    wrong = next(o for o in q["options"] if o != right)
+    fake = Fake({"answer": "C (MISTAKE): you picked a wrong one.", "main_time": 61, "sources": [121, 99999, 3333], "in_lesson": True})
+    monkeypatch.setattr("afterclass.ai.registry.pick", lambda name: fake)
+    httpd = server.make_server(folder, 0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        body = {"kind": "quiz", "id": q["id"], "given": {"chosen": [wrong]}}
+        r = json.loads(call(base + "/api/study/explain", "POST", body)[1])
+        assert r["answer"] == "C: you picked a wrong one." and r["main_time"] == 61  # the prompt's marker isn't shown
+        assert [s["t"] for s in r["sources"]] == [121]  # only moments of passages the model was shown
+        prompt = fake.prompts[-1]
+        assert "Passages:" in prompt and f"{wrong} -> incorrect; student chose it (MISTAKE)" in prompt
+        assert f"{right} -> CORRECT; student did not choose it (MISTAKE)" in prompt
+        assert prompt.rstrip().endswith("Student: Why is my answer wrong?")
+        # a follow-up: the conversation goes along
+        call(base + "/api/study/explain", "POST", {**body, "message": "And why is B right?",
+                                                   "chat": [{"role": "student", "text": "Why is my answer wrong?"},
+                                                            {"role": "tutor", "text": "You picked a wrong one."},
+                                                            {"role": "system", "text": "ignored"}]})
+        assert "Tutor: You picked a wrong one." in fake.prompts[-1] and "ignored" not in fake.prompts[-1]
+        assert fake.prompts[-1].rstrip().endswith("Student: And why is B right?")
+        status, _, _ = call(base + "/api/study/explain", "POST", {"kind": "quiz", "id": "abcdef012345"})
+        assert status == 400  # not a question of this lesson
+        fake.name = "claude"  # online: asks first, per the settings
+        from afterclass import config
+        config.set_value("allow_online", "ask")
+        assert json.loads(call(base + "/api/study/explain", "POST", body)[1])["needs_confirm"]
+    finally:
+        server.stop(httpd)
+
+
+def test_explain_from_the_course(course_dir, monkeypatch):
+    folder = course_dir / "Module 2.afterclass"
+    study.run(folder, Fake({"cards": [{"question": f"Q{i}?", "answer": f"A{i}.", "card": i, "kind": "definition"} for i in range(4)]}), "m")
+    card = study.cards_for(folder)[0]
+    fake = Fake({"answer": "It means…", "main_time": -1, "sources": [], "in_lesson": False})
+    monkeypatch.setattr("afterclass.ai.registry.pick", lambda name: fake)
+    httpd = server.make_server(course_dir, 0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        r = json.loads(call(f"http://127.0.0.1:{httpd.server_address[1]}/api/course/explain", "POST",
+                            {"lesson": folder.name, "kind": "cards", "id": card["id"], "given": {"thought": "no idea"}})[1])
+        assert r["answer"] == "It means…" and r["main_time"] is None and r["in_lesson"] is False
+        assert f"Question: {card['q']}" in fake.prompts[-1] and "What the student thought: no idea" in fake.prompts[-1]
+    finally:
+        server.stop(httpd)
