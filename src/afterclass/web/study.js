@@ -13,6 +13,18 @@ const Study = (() => {
     const due = items.filter(c => progress[c.id] && progress[c.id].due <= now).sort((a, b) => progress[a.id].due - progress[b.id].due);
     return [...due, ...items.filter(c => !progress[c.id])];
   }
+  // the order of a round across lessons: "lesson" = one lesson after the other (in each, what is due first, then
+  // the new ones in the order of the lecture); "mixed" = all lessons shuffled together (still due before new)
+  function arrange(items, progress, order, now = Date.now()) {
+    if (order === "mixed") {
+      const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+      const isDue = c => progress[c.id] && progress[c.id].due <= now;
+      return [...shuffle(items.filter(isDue)), ...shuffle(items.filter(c => !isDue(c)))];
+    }
+    const rank = c => !progress[c.id] ? 1 : 0;  // due (or practised) first, new after, inside each lesson
+    return items.map((c, i) => [c, i]).sort(([a, i], [b, j]) => (a.lesson ?? 0) - (b.lesson ?? 0) || rank(a) - rank(b)
+      || (rank(a) ? (a.t ?? 0) - (b.t ?? 0) : 0) || i - j).map(([c]) => c);
+  }
   // grade one item into progress; a missed one also goes back into the round, a few items later
   function grade(progress, round, item, knew, now = Date.now()) {
     const p = { box: 0, due: 0, n: 0, ...(progress[item.id] || {}) };
@@ -97,7 +109,7 @@ const Study = (() => {
   // a key event a study page may act on (not typing in a field, no modifier)
   const plainKey = e => !(e.metaKey || e.ctrlKey || e.altKey) && !(e.target && e.target.closest && e.target.closest("input, textarea, select, [contenteditable=true]"));
 
-  return { DAYS, FORMATS, format, queue, grade, counts, merge, blank, ready, right, pick, setTF, html, hint,
+  return { DAYS, FORMATS, format, queue, arrange, grade, counts, merge, blank, ready, right, pick, setTF, html, hint,
            solution, anki, ankiHeader, boxes, sourceTag, plainKey };
 })();
 if (typeof module !== "undefined") module.exports = Study;  // for the tests (node)

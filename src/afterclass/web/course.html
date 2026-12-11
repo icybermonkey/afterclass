@@ -273,6 +273,7 @@ details.list summary { cursor: pointer; font-weight: 600; margin: 18px 0 8px; }
     <p class="lead">Flash cards and multiple-choice questions from the lectures, each with the moment it comes from,
       playable right here. What you know comes back less often (1, 3, 7, 14, 30 days); what you missed comes back soon.</p>
     <div class="row" style="gap:12px; align-items:center"><div class="smode" id="smode"><button data-smode="cards">Flash cards</button><button data-smode="mc">Multiple choice</button></div>
+      <div class="smode" id="sorder" title="By lesson: one lesson after the other. Mixed: all picked lessons shuffled together."><button data-sorder="lesson">By lesson</button><button data-sorder="mixed">Mixed</button></div>
       <label class="small muted" id="qfmtbox">New questions:
         <select id="qfmt"><option value="">as in Settings</option><option value="multi">mixed: one or more correct</option>
           <option value="single">exactly one correct</option><option value="kprim">true/false per statement</option></select></label></div>
@@ -652,6 +653,7 @@ $("#dexport").onclick = () => {
 // Progress (shared with each lesson's Study tab) is saved in the lessons' notes/ folders with afterclass.
 let picked = new Set(JSON.parse(lsGet(KEY + ":picked") || "null") || C.lessons.map((_, i) => i));
 let smode = lsGet(KEY + ":smode") === "mc" ? "mc" : "cards";
+let sorder = lsGet(KEY + ":sorder") === "mixed" ? "mixed" : "lesson";  // a round lesson by lesson, or all mixed
 let queue = [], current = null, revealed = false, round = { right: 0, all: 0 };
 let ans = Study.blank();  // the multiple-choice answer being given
 const qfmt = $("#qfmt");
@@ -679,7 +681,7 @@ const all = () => smode === "mc" ? (C.quiz || []) : C.cards;
 const count = l => smode === "mc" ? l.quiz : l.study;
 const pool = () => all().filter(c => picked.has(c.lesson));
 function buildQueue() {
-  queue = Study.queue(pool(), progress);
+  queue = Study.arrange(Study.queue(pool(), progress), progress, sorder);
   current = null; revealed = false; ans = Study.blank(); round = { right: 0, all: 0 };
 }
 function next() { current = queue.shift() || null; revealed = false; ans = Study.blank(); drawFlash(); }
@@ -702,6 +704,12 @@ function setStudyMode(m) {
   smode = m; lsSet(KEY + ":smode", m);
   buildQueue(); drawStudy();
 }
+$("#sorder").onclick = e => {
+  const b = e.target.closest("[data-sorder]");
+  if (!b || b.dataset.sorder === sorder) return;
+  sorder = b.dataset.sorder; lsSet(KEY + ":sorder", sorder);
+  buildQueue(); next();
+};
 $("#smode").onclick = e => { const b = e.target.closest("[data-smode]"); if (b && b.dataset.smode !== smode) setStudyMode(b.dataset.smode); };
 function drawStats() {
   const items = pool(), n = Study.counts(items, progress);
@@ -787,6 +795,7 @@ function drawFlash() {
   const f = $("#flash");
   $("#qfmtbox").classList.toggle("hidden", smode !== "mc" || !SERVER);
   document.querySelectorAll("#smode [data-smode]").forEach(b => b.setAttribute("aria-pressed", b.dataset.smode === smode));
+  document.querySelectorAll("#sorder [data-sorder]").forEach(b => b.setAttribute("aria-pressed", b.dataset.sorder === sorder));
   if (!all().length) {
     f.innerHTML = `<p class="empty-state">No ${WHAT[smode][2]} yet. ${SERVER ? `Press <b>${WHAT[smode][1]}</b> on a lesson above`
       : `Run <code>afterclass study${smode === "mc" ? " --quiz" : ""} '${esc(C.folder)}'</code> or open the course in AfterClass`} to let a model write them from the lectures.</p>`;
@@ -797,7 +806,7 @@ function drawFlash() {
     f.innerHTML = `<p class="empty-state">${total ? "Nothing due right now. 🎉" : "Pick lessons with " + WHAT[smode][0] + " above."}</p>
       ${total ? `<div class="row" style="justify-content:center"><button class="btn" id="practice">Practice all ${total} anyway</button></div>` : ""}`;
     const pr = $("#practice");
-    if (pr) pr.onclick = () => { queue = pool().sort(() => Math.random() - .5); next(); };
+    if (pr) pr.onclick = () => { queue = Study.arrange(pool(), {}, sorder); next(); };
     return;
   }
   const c = current, p = progress[c.id];
