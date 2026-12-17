@@ -202,6 +202,7 @@ afterclass study "Module/AfterClass/Lesson 3.afterclass" --quiz --format order \
 - **⤢ Focus view** (under the card) takes the round you are in into the focus view, without starting a new one.
 - **↺ Continue last round** (next to Start) goes on with the round you left, where you stopped, also after a
   reload or restart. A new round only replaces it once you answer something in it.
+- **Round done**: **Next round ▶** (`Enter`) starts the next one with the same setup, right there in the focus view.
 
 In a course, a table on top shows each lesson × format: answered, right the first time, wrong once, wrong 2+.
 Click a cell to practise exactly those, or **Practise my mistakes**.

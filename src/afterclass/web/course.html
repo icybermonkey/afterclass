@@ -1073,7 +1073,7 @@ function setFocus(on) {
   else { pauseInline(); drawStudy(); }
 }
 function drawFocusBar() {
-  const total = Math.max(roundSize, answered + queue.length + (current && !graded ? 1 : 0));
+  const total = !current && !queue.length && answered ? answered : Math.max(roundSize, answered + queue.length + (current && !graded ? 1 : 0));  // a finished round is full
   $("#fprog").style.width = (total ? 100 * answered / total : 0) + "%";
   $("#fcount").textContent = `${answered} of ${total}` + (smode === "mc" && round.all ? ` · ${Math.round(100 * round.right / round.all)}% right` : "");
   document.documentElement.style.setProperty("--fz", fz);
@@ -1202,11 +1202,14 @@ function drawFlash() {
   if (!current) {
     const total = pool().length;
     const done = hist.length && !queue.length;
+    const nextN = done ? Study.select(all(), progress, selectOpts()).length : 0;  // what the same setup gives now
     f.innerHTML = `<p class="empty-state">${done ? `Round done: ${answered} answered${smode === "mc" && round.all ? `, ${Math.round(100 * round.right / round.all)}% right` : ""}. 🎉`
       : total ? "Nothing matches this setup right now." : "Pick lessons with " + WHAT[smode][0] + " above."}</p>
-      ${total ? `<div class="row" style="justify-content:center"><button class="btn" id="practice">Practice all ${total} anyway</button></div>` : ""}
+      <div class="row" style="justify-content:center">${nextN ? `<button class="btn primary bigbtn" id="nextround" title="A new round with the same setup">Next round (${nextN}) ▶ <kbd>Enter</kbd></button>` : ""}
+        ${total ? `<button class="btn" id="practice">Practice all ${total} anyway</button>` : ""}</div>
       ${hist.length ? `<div class="tools" style="justify-content:center"><button class="btn" data-st="back">← Back <kbd>←</kbd></button></div>` : ""}`;
-    const pr = $("#practice");
+    const pr = $("#practice"), nr = $("#nextround");
+    if (nr) nr.onclick = () => { buildQueue(); next(); };
     if (pr) pr.onclick = () => { buildQueue({ which: "all" }); next(); };
     return;
   }
@@ -1328,7 +1331,7 @@ document.addEventListener("keydown", e => {
     return;
   }
   if (e.key === "ArrowLeft" && hist.length) { e.preventDefault(); return back(); }
-  if (!current) return;
+  if (!current) { if (e.key === "Enter" && $("#nextround")) { e.preventDefault(); $("#nextround").click(); } return; }
   if (e.key === "ArrowRight") { e.preventDefault(); return skip(); }
   if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); return removeItem(current); }
   if (smode === "mc") {
