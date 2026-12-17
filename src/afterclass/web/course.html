@@ -134,10 +134,86 @@ section > h2 { font-size: 18px; margin: 4px 0 12px; }
 .lpick .gen.fail { color: var(--bad); }
 .stats { display: flex; gap: 18px; font-size: 13px; color: var(--muted); margin-bottom: 10px; flex-wrap: wrap; }
 .stats b { color: var(--fg); font-size: 16px; }
-.flash { min-height: 230px; display: flex; flex-direction: column; padding: 20px 22px; }
-.flash .from { font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: baseline; }
-.flash .fq { font-size: 19px; font-weight: 600; margin: 10px 0 14px; }
-.flash .fa { font-size: 16px; border-top: 1px solid var(--line); padding-top: 12px; white-space: pre-wrap; }
+.flash { min-height: 230px; display: flex; flex-direction: column; padding: 22px 26px; font-size: calc(16px * var(--fz, 1)); line-height: 1.55; }
+.flash .from { font-size: 13px; color: var(--muted); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.flash .fq { font-size: calc(21px * var(--fz, 1)); font-weight: 600; margin: 12px 0 16px; line-height: 1.4; }
+.flash .fa { font-size: calc(18px * var(--fz, 1)); border-top: 1px solid var(--line); padding-top: 14px; white-space: pre-wrap; }
+.fchip { display: inline-block; font-size: 12px; font-weight: 600; letter-spacing: .02em; padding: 2px 9px; border-radius: 99px; background: var(--accent-soft); color: var(--fg); }
+.fchip.topic { background: color-mix(in srgb, var(--on) 18%, transparent); }
+/* the setup of a round, and how it is going */
+.setup { display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; margin-bottom: 12px; }
+.srow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.srow .sl { min-width: 70px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.srow .smode { margin-bottom: 0; }
+.srow select, .smoreform input, .smoreform select { font: inherit; font-size: 14px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); }
+.srow .lpick { margin-bottom: 0; }
+.sfmts { display: flex; gap: 6px; flex-wrap: wrap; }
+.sfmts label { display: flex; gap: 5px; align-items: center; border: 1px solid var(--line); border-radius: 99px; padding: 3px 11px; font-size: 13px; cursor: pointer; background: var(--panel); }
+.sfmts label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.sfmts input { margin: 0; }
+.bigbtn { font-size: 15px; padding: 7px 20px; }
+.sover { margin: 0 0 14px; overflow-x: auto; }
+.sover table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13px; }
+.sover th { text-align: left; font-weight: 600; color: var(--muted); padding: 4px 8px; font-size: 12px; }
+.sover td { padding: 3px 4px; border-top: 1px solid var(--line); vertical-align: middle; }
+.sover td.ln { padding-left: 8px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sover button.cell { width: 100%; text-align: left; padding: 4px 8px; border-radius: 8px; border: 1px solid transparent; font-size: 13px; }
+.sover button.cell:hover { border-color: var(--accent); background: var(--accent-soft); }
+.sover .bar { display: flex; height: 5px; border-radius: 3px; overflow: hidden; background: var(--line); margin-top: 3px; min-width: 70px; }
+.sover .bar i { display: block; height: 100%; }
+.sover .bar .b1 { background: var(--off); } .sover .bar .b2 { background: color-mix(in srgb, var(--off) 45%, var(--line)); }
+.sover .bar .b3 { background: color-mix(in srgb, var(--bad) 55%, var(--line)); } .sover .bar .b4 { background: var(--bad); }
+.sover .nums { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.sover tr.tot td { font-weight: 600; }
+.sover .legend { font-size: 12px; color: var(--muted); display: flex; gap: 12px; flex-wrap: wrap; margin-top: 6px; align-items: center; }
+.sover summary { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; cursor: pointer; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; list-style: none; }
+.sover summary::-webkit-details-marker { display: none; }
+.sover summary::before { content: "▸"; color: var(--muted); transition: transform .15s; }
+.sover details[open] summary::before { transform: rotate(90deg); }
+.sover details[open] summary { margin-bottom: 8px; }
+.sover summary:hover { border-color: var(--accent); }
+.sover .ovh { font-weight: 600; }
+.sover summary .nums { font-size: 13px; }
+.sover .ovt { font-size: 12px; color: var(--accent); }
+.sover summary .btn { margin-left: auto; }
+.sover .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
+.smore { padding: 10px 16px; margin-bottom: 12px; }
+.smore summary { cursor: pointer; font-weight: 600; }
+.smoreform { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.smoreform > label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.smoreform input { width: 100%; box-sizing: border-box; font-size: 15px; padding: 7px 10px; }
+.smoreform .srow label { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+#smorejobs div { margin-top: 4px; }
+/* the focus view: one calm card in the whole window */
+#focus .fbar { display: none; }
+body.focusing { overflow: hidden; }
+.tools .fgo { margin-left: auto; }
+body.focusing .tools .fgo { display: none; }
+body.focusing #focus { position: fixed; inset: 0; z-index: 45; background: var(--bg); overflow: auto; padding: 16px 16px 80px; }
+body.focusing #focus .fbar { display: flex; gap: 10px; align-items: center; max-width: 840px; margin: 0 auto 16px; position: sticky; top: 0; background: var(--bg); padding: 6px 0; z-index: 2; }
+body.focusing #focus .fbar b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
+.fprog { flex: 1; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; min-width: 60px; }
+.fprog i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+body.focusing #flash { max-width: 840px; margin: 0 auto; padding: 28px 34px; border-radius: 16px; box-shadow: 0 4px 30px rgb(0 0 0 / .07); }
+.pausecard { text-align: center; padding: 18px 0; }
+.pausecard h3 { font-size: calc(22px * var(--fz, 1)); margin: 6px 0 10px; }
+.pausecard .big { font-size: calc(34px * var(--fz, 1)); font-weight: 700; color: var(--accent); }
+/* put in order: numbered places, the steps below */
+.order { display: flex; flex-direction: column; gap: 14px; margin: 0 0 6px; }
+.slots { display: flex; flex-direction: column; gap: 6px; }
+.slot { display: flex; gap: 12px; align-items: center; border: 1.5px dashed var(--line); border-radius: 10px; padding: 9px 14px; min-height: 26px; font-size: calc(17px * var(--fz, 1)); }
+.slot .n { font-weight: 700; color: var(--muted); min-width: 1.2em; }
+.slot .st { flex: 1; }
+.slot.filled { border-style: solid; border-color: var(--accent); background: var(--accent-soft); cursor: pointer; }
+.slot.drop { border-color: var(--accent); }
+.slot.right { border-style: solid; border-color: var(--off); background: var(--off-soft); cursor: default; }
+.slot.wrong { border-style: solid; border-color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); cursor: default; }
+.slot .sol { font-size: 13px; color: var(--muted); }
+.slot .sol::before { content: "→ "; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; border-radius: 10px; background: color-mix(in srgb, var(--line) 35%, transparent); min-height: 44px; }
+.chip { display: flex; gap: 8px; align-items: baseline; border: 1px solid var(--line); border-radius: 10px; padding: 8px 13px; background: var(--panel); font-size: calc(16.5px * var(--fz, 1)); text-align: left; cursor: grab; }
+.chip:hover { border-color: var(--accent); }
+.chip .k { font-weight: 700; color: var(--muted); }
 .flash .row { margin-top: auto; padding-top: 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .flash .row .btn { padding: 5px 16px; font-size: 14px; }
 .flash .tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
@@ -155,27 +231,27 @@ section > h2 { font-size: 18px; margin: 4px 0 12px; }
 .smode { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 12px; }
 .smode button { padding: 4px 14px; font-size: 14px; color: var(--muted); }
 .smode button[aria-pressed="true"] { background: var(--accent-soft); color: var(--fg); font-weight: 600; }
-.opts { display: flex; flex-direction: column; gap: 6px; margin: 0 0 6px; }
-.opts button { display: flex; gap: 10px; align-items: baseline; text-align: left; border: 1px solid var(--line); border-radius: 8px;
-  padding: 8px 12px; background: var(--panel); font-size: 15px; }
+.opts { display: flex; flex-direction: column; gap: 8px; margin: 0 0 8px; }
+.opts button { display: flex; gap: 12px; align-items: baseline; text-align: left; border: 1px solid var(--line); border-radius: 10px;
+  padding: 11px 15px; background: var(--panel); font-size: calc(17px * var(--fz, 1)); line-height: 1.45; }
 .opts button:not(:disabled):hover { border-color: var(--accent); }
 .opts button .k { font-weight: 700; color: var(--muted); min-width: 1.2em; flex: none; white-space: nowrap; }  /* ☐ A stays on one line */
 .opts button.sel { border-color: var(--accent); background: var(--accent-soft); }
-.opts .kp { display: flex; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; background: var(--panel); font-size: 15px; }
+.opts .kp { display: flex; gap: 12px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 9px 15px; background: var(--panel); font-size: calc(17px * var(--fz, 1)); line-height: 1.45; }
 .opts .kp .st { flex: 1; }
 .opts .kp .k { font-weight: 700; color: var(--muted); }
 .opts .kp.right { border-color: var(--off); background: var(--off-soft); }
 .opts .kp.wrong { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
 .tfb { display: inline-flex; gap: 4px; }
-.tfb button { border: 1px solid var(--line); border-radius: 6px; padding: 2px 10px; font-size: 13px; }
+.tfb button { border: 1px solid var(--line); border-radius: 8px; padding: 4px 13px; font-size: 15px; }
 .tfb button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 .kp .sol { font-size: 12px; color: var(--muted); min-width: 3.5em; }
 .opts button.right { border-color: var(--off); background: var(--off-soft); }
 .opts button.wrong { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
 .opts button:disabled { cursor: default; }
-.verdict { font-weight: 700; margin: 8px 0 2px; }
+.verdict { font-weight: 700; margin: 10px 0 4px; font-size: calc(17px * var(--fz, 1)); }
 .verdict.ok { color: var(--off); } .verdict.no { color: var(--bad); }
-.why { font-size: 15px; white-space: pre-wrap; }
+.why { font-size: calc(16.5px * var(--fz, 1)); white-space: pre-wrap; line-height: 1.55; }
 /* the moment of the lecture, right under the question */
 /* the lecture right here: a panel under a reference, instead of switching to the lesson */
 .peek { margin: 8px 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); overflow: hidden; }
@@ -300,17 +376,49 @@ details.list summary { cursor: pointer; font-weight: 600; margin: 18px 0 8px; }
 
   <section id="tab-study" class="hidden">
     <h2>Study</h2>
-    <p class="lead">Flash cards and multiple-choice questions from the lectures, each with the moment it comes from,
-      playable right here. What you know comes back less often (1, 3, 7, 14, 30 days); what you missed comes back soon.</p>
-    <div class="row" style="gap:12px; align-items:center"><div class="smode" id="smode"><button data-smode="cards">Flash cards</button><button data-smode="mc">Multiple choice</button></div>
-      <div class="smode" id="sorder" title="By lesson: one lesson after the other. Mixed: all picked lessons shuffled together."><button data-sorder="lesson">By lesson</button><button data-sorder="mixed">Mixed</button></div>
-      <label class="small muted" id="qfmtbox">New questions:
-        <select id="qfmt"><option value="">as in Settings</option><option value="multi">mixed: one or more correct</option>
-          <option value="single">exactly one correct</option><option value="kprim">true/false per statement</option></select></label></div>
-    <div class="lpick" id="lpick"></div>
+    <p class="lead">Flash cards and questions from the lectures, each with the moment it comes from. What you know comes
+      back less often (1, 3, 7, 14, 30 days); what you missed comes back soon, and the more often you missed it, the sooner.</p>
+    <div class="sover" id="sover"></div>
+    <div class="box setup" id="ssetup">
+      <div class="srow"><span class="sl">Practise</span>
+        <div class="smode" id="smode"><button data-smode="cards">Flash cards</button><button data-smode="mc">Questions</button></div>
+        <span class="sfmts" id="sfmts"></span></div>
+      <div class="srow"><span class="sl">Which</span>
+        <select id="swhich" title="Which items go into the round">
+          <option value="smart">Recommended: what is due, and new ones</option><option value="new">Only new ones</option>
+          <option value="wrong1">Wrong at least once</option><option value="wrong2">Wrong 2 times or more</option><option value="wrong3">Wrong 3 times or more</option>
+          <option value="first">Right the first time</option><option value="second">Right by the second try</option>
+          <option value="known">Known well</option><option value="all">All of them</option></select>
+        <select id="stopic" class="hidden" title="Only the ones written on one topic"></select>
+        <span class="muted small" id="swhichn"></span></div>
+      <div class="srow"><span class="sl">How</span>
+        <div class="smode" id="sweight"><button data-w="1" title="The ones you missed most come first, then the new ones">Weighted</button><button data-w="0" title="No weighting: a fresh run, as if you started over (your progress is kept)">Unweighted</button></div>
+        <div class="smode" id="sorder" title="By lesson: one lesson after the other. Mixed: all picked lessons shuffled together."><button data-sorder="lesson">By lesson</button><button data-sorder="mixed">Mixed</button></div>
+        <label class="small muted">Round of <select id="ssize"><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="50">50</option><option value="0">all</option></select></label></div>
+      <div class="srow"><span class="sl">Lessons</span><div class="lpick" id="lpick"></div></div>
+      <div class="srow"><span class="sl"></span><button class="btn primary bigbtn" id="sstart">Start ▶</button>
+        <button class="btn bigbtn hidden" id="sresume" title="Go on with the round you left: the same items, where you stopped"></button>
+        <label class="small muted"><input type="checkbox" id="sfocus"> in the focus view</label>
+        <label class="small muted" id="qfmtbox" style="margin-left:auto">Write new questions as
+          <select id="qfmt"><option value="">as in Settings</option><option value="multi">one or more correct</option>
+            <option value="single">exactly one correct</option><option value="kprim">true/false per statement</option><option value="order">put in order</option></select></label></div>
+    </div>
+    <details class="box smore hidden" id="smore"><summary>＋ More questions on a topic</summary>
+      <form id="smoreform" class="smoreform">
+        <label>Topic <input id="mtopic" required maxlength="300" placeholder="e.g. the Cyber Kill Chain, with examples from ACME"></label>
+        <div class="srow"><label>Lesson <select id="mlesson"></select></label>
+          <label>As <select id="mkind"><option value="quiz:single">one correct answer</option><option value="quiz:multi">one or more correct</option>
+            <option value="quiz:kprim">true/false per statement</option><option value="quiz:order">put in order</option><option value="cards">flash cards</option></select></label>
+          <label>How many <select id="mn"><option>5</option><option selected>8</option><option>12</option><option>15</option></select></label>
+          <button class="btn primary" type="submit">Write them</button></div>
+        <p class="muted small">A model writes them from the lecture (and the course's case background, if there is one) and adds them to what is there; nothing is replaced.</p>
+      </form><div id="smorejobs" class="small"></div></details>
     <div class="box small hidden" id="genask"></div>
     <div class="stats" id="stats"></div>
-    <div class="box flash" id="flash"></div>
+    <div id="focus"><div class="fbar"><b id="ftitle">Study</b><div class="fprog"><i id="fprog"></i></div><span class="small muted" id="fcount"></span>
+        <button class="btn" data-fz="-1" title="Smaller text">A−</button><button class="btn" data-fz="1" title="Larger text">A+</button>
+        <button class="btn" id="fexit" title="Leave the focus view (Esc)">✕ Close</button></div>
+      <div class="box flash" id="flash"></div></div>
     <div style="display:flex; gap:8px; flex-wrap:wrap">
       <button class="btn" id="anki">Export for Anki</button>
       <button class="btn" id="sexport">Export as Markdown</button>
@@ -695,6 +803,17 @@ let smode = lsGet(KEY + ":smode") === "mc" ? "mc" : "cards";
 const orderFor = m => { const v = lsGet(KEY + ":sorder:" + m); return v === "lesson" || v === "mixed" ? v : m === "mc" ? "mixed" : "lesson"; };
 let sorder = orderFor(smode);
 let queue = [], current = null, revealed = false, round = { right: 0, all: 0 };
+// the setup of a round (remembered): which items, which formats, weighted or not, how many
+const SETUP = { which: "smart", weighted: true, size: 20, formats: ["single", "multi", "kprim", "order"], topic: "", focus: true };
+let setup = (() => { try { return { ...SETUP, ...(JSON.parse(lsGet(KEY + ":setup") || "null") || {}) }; } catch (e) { return { ...SETUP }; } })();
+const saveSetup = () => lsSet(KEY + ":setup", JSON.stringify(setup));
+let answered = 0, roundSize = 0, pausedAt = 0, roundMiss = {}, fz = +(lsGet(KEY + ":fz") || 1) || 1;
+const PAUSE_EVERY = 25;
+function selectOpts(over = {}) {
+  const w = setup.which;
+  return { which: w.startsWith("wrong") ? "wrong" : w, minWrong: +(w.slice(5) || 1), formats: smode === "mc" ? setup.formats : null,
+    lessons: [...picked], weighted: setup.weighted, order: sorder, size: +setup.size, topic: setup.topic, ...over };
+}
 let hist = [], look = -1, graded = null;
 let refT = null;  // the lecture panel under the card shows this moment instead of the item's (an option's source)
 const chats = new Map();  // item id -> the explanation chat: {msgs: [{role, text, main, sources, meta}], busy, error, confirm, draft}
@@ -725,18 +844,55 @@ const all = () => smode === "mc" ? (C.quiz || []) : C.cards;
 const count = l => smode === "mc" ? l.quiz : l.study;
 const picks = () => all().filter(c => picked.has(c.lesson));
 const pool = () => Study.live(picks(), progress);  // without the removed ones
-function buildQueue() {
-  queue = Study.arrange(Study.queue(pool(), progress), progress, sorder);
+function buildQueue(over) {
+  queue = Study.select(all(), progress, selectOpts(over));
   current = null; revealed = false; ans = Study.blank(); round = { right: 0, all: 0 };
-  hist = []; look = -1; graded = null;
+  hist = []; look = -1; graded = null; answered = 0; pausedAt = 0; roundMiss = {}; roundSize = queue.length;
+}
+/* ---- the round you left: kept per mode, so you can go on with it later (also after a reload) ---- */
+const RKEY = () => KEY + ":round:" + smode;
+const started = () => answered > 0 || hist.length > 0;
+function saveRound() {  // only a round you have begun; a fresh one never replaces the one you left
+  if (started()) {
+    const ids = (current && !graded ? [current.id] : []).concat(queue.map(c => c.id));
+    lsSet(RKEY(), ids.length ? JSON.stringify({ ids, answered, roundSize, right: round.right, all: round.all, miss: roundMiss }) : "");
+  }
+  const r = started() ? null : savedRound();
+  $("#sresume").classList.toggle("hidden", !r);
+  if (r) $("#sresume").textContent = `↺ Continue last round (${r.items.length} left)`;
+}
+function savedRound() {
+  try {
+    const r = JSON.parse(lsGet(RKEY()) || "null"); if (!r || !r.ids) return null;
+    const by = new Map(Study.live(all(), progress).map(c => [c.id, c]));
+    const items = r.ids.map(i => by.get(i)).filter(Boolean);
+    return items.length ? { ...r, items } : null;
+  } catch (e) { return null; }
+}
+function resumeRound() {
+  const r = savedRound(); if (!r) return;
+  queue = r.items; current = null; revealed = false; ans = Study.blank(); round = { right: r.right || 0, all: r.all || 0 };
+  hist = []; look = -1; graded = null; answered = r.answered || 0; pausedAt = answered; roundMiss = r.miss || {};
+  roundSize = Math.max(r.roundSize || 0, answered + queue.length);
+  next();
 }
 function next() {
   if (graded) { hist.push(graded); graded = null; }
+  if (answered && answered % PAUSE_EVERY === 0 && pausedAt !== answered && queue.length) {  // a short break now and then
+    pausedAt = answered; current = null; return drawPause();
+  }
   const c = queue.shift() || null;
   current = c && smode === "mc" ? Study.shuffled(c) : c;  // A-D in a new order every time it comes
   revealed = false; ans = Study.blank(); look = -1; refT = null; drawFlash();
 }
-function record(item, knew) { Study.grade(progress, queue, item, knew); graded = { c: item, knew, ans: smode === "mc" ? ans : null }; saveProgress(); }
+function record(item, knew) {
+  const before = queue.length;
+  Study.grade(progress, queue, item, knew);
+  roundSize += queue.length - before;  // a missed one comes again in this round
+  answered++;
+  if (!knew) roundMiss[item.lesson] = (roundMiss[item.lesson] || 0) + 1;
+  graded = { c: item, knew, ans: smode === "mc" ? ans : null }; saveProgress();
+}
 // skip: to the end of this round, not graded
 function skip() {
   if (!current || look >= 0) return;
@@ -758,6 +914,7 @@ function optRefs(c) {
 function givenOf(c, a) {
   if (!c.options || !a) return {};
   if (Study.format(c) === "kprim") return { tf: Object.fromEntries(c.options.map((o, k) => [o, a.tf[k]]).filter(([, v]) => v !== null)) };
+  if (Study.format(c) === "order") return { order: a.slots.map(k => c.options[k]) };
   return { chosen: [...a.sel].map(k => c.options[k]) };
 }
 function explainHtml(c, a) {
@@ -821,8 +978,8 @@ function check() {
   record(current, ok);
   drawFlash();
 }
-function pickOpt(k) {  // a click or key 1-4
-  if (!current || ans.checked || smode !== "mc") return;
+function pickOpt(k) {  // a click or key 1-4 (order: 1-6)
+  if (!current || ans.checked || smode !== "mc" || k >= current.options.length) return;
   if (Study.pick(current, ans, k)) check(); else drawFlash();
 }
 function setTF(k, v) { if (current) { Study.setTF(ans, k, v); drawFlash(); } }
@@ -830,6 +987,111 @@ function setStudyMode(m) {
   smode = m; lsSet(KEY + ":smode", m); sorder = orderFor(m);
   buildQueue(); drawStudy();
 }
+/* ---- the setup: what goes into a round ---- */
+const FMT_KEYS = ["single", "multi", "kprim", "order"];
+function topics() { return [...new Set(all().filter(c => picked.has(c.lesson) && c.topic).map(c => c.topic))].sort(); }
+function drawSetup() {
+  const counts = Object.fromEntries(FMT_KEYS.map(f => [f, (C.quiz || []).filter(c => picked.has(c.lesson) && Study.format(c) === f && !Study.gone(progress, c)).length]));
+  $("#sfmts").innerHTML = smode !== "mc" ? "" : FMT_KEYS.filter(f => counts[f]).map(f =>
+    `<label><input type="checkbox" data-fmt="${f}" ${setup.formats.includes(f) ? "checked" : ""}>${Study.SHORT[f]} <span class="muted">${counts[f]}</span></label>`).join("");
+  $("#swhich").value = setup.which;
+  const tp = topics(), ts = $("#stopic");
+  ts.classList.toggle("hidden", !tp.length);
+  if (setup.topic && !tp.includes(setup.topic)) setup.topic = "";
+  ts.innerHTML = `<option value="">every topic</option>` + tp.map(t => `<option ${t === setup.topic ? "selected" : ""}>${esc(t)}</option>`).join("");
+  $("#ssize").value = String(setup.size);
+  $("#sfocus").checked = setup.focus;
+  document.querySelectorAll("#sweight [data-w]").forEach(b => b.setAttribute("aria-pressed", (b.dataset.w === "1") === setup.weighted));
+  const n = Study.select(all(), progress, selectOpts({ size: 0 })).length;
+  $("#swhichn").textContent = `${n} match` + (setup.size && n > setup.size ? ` · a round takes ${setup.size}` : "");
+  $("#sstart").disabled = !n;
+}
+function setupChanged() { saveSetup(); drawSetup(); buildQueue(); next(); }
+$("#sfmts").addEventListener("change", e => {
+  const f = e.target.dataset.fmt; if (!f) return;
+  setup.formats = e.target.checked ? [...new Set([...setup.formats, f])] : setup.formats.filter(x => x !== f);
+  setupChanged();
+});
+$("#swhich").onchange = e => { setup.which = e.target.value; setupChanged(); };
+$("#stopic").onchange = e => { setup.topic = e.target.value; setupChanged(); };
+$("#ssize").onchange = e => { setup.size = +e.target.value; setupChanged(); };
+$("#sfocus").onchange = e => { setup.focus = e.target.checked; saveSetup(); };
+$("#sweight").onclick = e => { const b = e.target.closest("[data-w]"); if (!b) return; setup.weighted = b.dataset.w === "1"; setupChanged(); };
+$("#sstart").onclick = () => { buildQueue(); next(); if (setup.focus) setFocus(true); };
+$("#sresume").onclick = () => { resumeRound(); if (setup.focus) setFocus(true); else $("#flash").scrollIntoView({ behavior: "smooth", block: "start" }); };
+/* ---- how it is going: lessons × formats ---- */
+function cellHtml(items, key, label) {
+  if (!items.length) return `<td class="muted" style="padding-left:12px">–</td>`;
+  const s = Study.stats(items, progress), w = x => (100 * x / s.all).toFixed(1) + "%";
+  const okLater = s.answered - s.first - s.wrong1 - s.wrong2;
+  return `<td><button class="cell" data-ov="${key}" title="${esc(label)}: ${s.answered} of ${s.all} answered · ${s.first} right the first time · ${s.wrong1} wrong once · ${s.wrong2} wrong 2+ · click to practise these">
+    <span>${s.answered}/${s.all}</span> <span class="nums">${s.first ? "✔" + s.first : ""} ${s.wrong1 ? "✘" + s.wrong1 : ""} ${s.wrong2 ? "✘✘" + s.wrong2 : ""}</span>
+    <div class="bar"><i class="b1" style="width:${w(s.first)}"></i><i class="b2" style="width:${w(Math.max(0, okLater))}"></i><i class="b3" style="width:${w(s.wrong1)}"></i><i class="b4" style="width:${w(s.wrong2)}"></i></div></button></td>`;
+}
+function drawOver() {
+  const live = Study.live, cols = [["cards", "Flash cards"], ...FMT_KEYS.map(f => [f, Study.SHORT[f]])]
+    .filter(([f]) => f === "cards" ? C.cards.length : (C.quiz || []).some(c => Study.format(c) === f));
+  if (!C.cards.length && !(C.quiz || []).length) { $("#sover").innerHTML = ""; return; }
+  const of = (f, i) => (f === "cards" ? C.cards : (C.quiz || []).filter(c => Study.format(c) === f)).filter(c => i < 0 || c.lesson === i);
+  const rows = C.lessons.map((l, i) => cols.some(([f]) => of(f, i).length)
+    ? `<tr><td class="ln" title="${esc(l.title)}">${lt(i)} ${esc(l.title)}</td>${cols.map(([f, n]) => cellHtml(of(f, i), f + ":" + i, n)).join("")}</tr>` : "").join("");
+  const mistakes = live((C.quiz || []).concat(C.cards), progress).filter(c => (Study.hist(progress[c.id]) || {}).w >= 1).length;
+  const S = Study.stats(C.cards.concat(C.quiz || []), progress), open = lsGet(KEY + ":overopen") === "1";
+  const missBtn = mistakes ? `<button class="btn" id="ovmiss">Practise my mistakes (${mistakes}) ▶</button>` : "";
+  $("#sover").innerHTML = `<details id="soverd" ${open ? "open" : ""}><summary><span class="ovh">How it's going</span>
+    <span class="nums">${S.answered}/${S.all} answered · ✔${S.first} right the first time · ✘${S.wrong1 + S.wrong2} missed</span>
+    <span class="ovt">${open ? "hide table" : "show per lesson"}</span>${missBtn}</summary><table><tr><th>Lesson</th>${cols.map(([, n]) => `<th>${n}</th>`).join("")}</tr>${rows}
+    <tr class="tot"><td class="ln">All lessons</td>${cols.map(([f, n]) => cellHtml(of(f, -1), f + ":all", n)).join("")}</tr></table>
+    <div class="legend"><span><i style="background:var(--off)"></i>right the first time</span><span><i style="background:color-mix(in srgb, var(--off) 45%, var(--line))"></i>right later</span>
+      <span><i style="background:color-mix(in srgb, var(--bad) 55%, var(--line))"></i>wrong once</span><span><i style="background:var(--bad)"></i>wrong 2+ times</span>
+      </div></details>`;
+  const d = $("#soverd");
+  d.addEventListener("toggle", () => { lsSet(KEY + ":overopen", d.open ? "1" : "0"); d.querySelector(".ovt").textContent = d.open ? "hide table" : "show per lesson"; });
+  const m = $("#ovmiss");
+  if (m) m.onclick = e => { e.preventDefault(); e.stopPropagation(); setup.which = "wrong1"; setup.topic = ""; setup.formats = FMT_KEYS.filter(f => (C.quiz || []).some(c => Study.format(c) === f)); saveSetup(); picked = new Set(C.lessons.map((_, i) => i)); lsSet(KEY + ":picked", JSON.stringify([...picked]));
+    if (smode !== "mc" && !(C.cards.some(c => (Study.hist(progress[c.id]) || {}).w >= 1))) { smode = "mc"; lsSet(KEY + ":smode", "mc"); sorder = orderFor("mc"); }
+    buildQueue(); drawStudy(); if (setup.focus) setFocus(true); };
+}
+$("#sover").addEventListener("click", e => {
+  const b = e.target.closest("[data-ov]"); if (!b) return;
+  const [f, which] = b.dataset.ov.split(":");
+  if (which !== "all") picked = new Set([+which]); else picked = new Set(C.lessons.map((_, i) => i));
+  lsSet(KEY + ":picked", JSON.stringify([...picked]));
+  const m = f === "cards" ? "cards" : "mc";
+  if (m !== smode) { smode = m; lsSet(KEY + ":smode", m); sorder = orderFor(m); }
+  if (m === "mc") setup.formats = [f];
+  for (const w of [setup.which, "smart", "all"]) {  // a filter that matches nothing here: the recommended ones, else all
+    setup.which = w; if (Study.select(all(), progress, selectOpts({ size: 0 })).length) break;
+  }
+  saveSetup(); buildQueue(); drawStudy();
+  if (setup.focus) setFocus(true); else $("#flash").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+/* ---- the focus view: one card in the whole window, larger text ---- */
+function setFocus(on) {
+  document.body.classList.toggle("focusing", on);
+  if (on) { $("#ftitle").textContent = `${C.title || document.title || "Study"} · ${smode === "mc" ? "Questions" : "Flash cards"}`; drawFocusBar(); }
+  else { pauseInline(); drawStudy(); }
+}
+function drawFocusBar() {
+  const total = Math.max(roundSize, answered + queue.length + (current && !graded ? 1 : 0));
+  $("#fprog").style.width = (total ? 100 * answered / total : 0) + "%";
+  $("#fcount").textContent = `${answered} of ${total}` + (smode === "mc" && round.all ? ` · ${Math.round(100 * round.right / round.all)}% right` : "");
+  document.documentElement.style.setProperty("--fz", fz);
+}
+$("#fexit").onclick = () => setFocus(false);
+document.querySelectorAll("[data-fz]").forEach(b => b.onclick = () => { fz = Math.min(1.5, Math.max(0.85, +(fz + 0.08 * +b.dataset.fz).toFixed(2))); lsSet(KEY + ":fz", fz); drawFocusBar(); });
+function drawPause() {
+  saveRound(); drawStats(); drawFocusBar();
+  const worst = Object.entries(roundMiss).sort((a, b) => b[1] - a[1])[0];
+  $("#flash").innerHTML = `<div class="pausecard"><div class="muted">${answered} done · ${queue.length} to go</div>
+    <h3>Time for a short break?</h3>
+    ${smode === "mc" && round.all ? `<div class="big">${Math.round(100 * round.right / round.all)}%</div><div class="muted">right so far in this round</div>` : ""}
+    ${worst ? `<p>Most misses: <b>L${+worst[0] + 1} · ${esc(L(+worst[0]).title)}</b> (${worst[1]})</p>` : `<p>No misses so far. 🎉</p>`}
+    <p class="muted small">A minute away from the screen helps the next ${Math.min(queue.length, PAUSE_EVERY)} stick.</p>
+    <div class="row" style="justify-content:center"><button class="btn primary bigbtn" data-st="cont">Continue <kbd>Enter</kbd></button>
+      <button class="btn" data-st="stop">Stop here</button></div></div>`;
+}
+const pausing = () => !current && pausedAt && pausedAt === answered && queue.length && look < 0;
 $("#sorder").onclick = e => {
   const b = e.target.closest("[data-sorder]");
   if (!b || b.dataset.sorder === sorder) return;
@@ -838,8 +1100,9 @@ $("#sorder").onclick = e => {
 };
 $("#smode").onclick = e => { const b = e.target.closest("[data-smode]"); if (b && b.dataset.smode !== smode) setStudyMode(b.dataset.smode); };
 function drawStats() {
-  const items = pool(), n = Study.counts(items, progress);
+  const items = pool(), n = Study.counts(items, progress), h = Study.stats(items, progress);
   $("#stats").innerHTML = `<span><b>${n.due}</b> due</span><span><b>${n.fresh}</b> new</span><span><b>${n.known}</b> known well</span>`
+    + (h.wrong1 + h.wrong2 ? `<span><b>${h.wrong1 + h.wrong2}</b> missed before (${h.wrong2} twice or more)</span>` : "")
     + (smode === "mc" && round.all ? `<span><b>${Math.round(100 * round.right / round.all)}%</b> right this round (${round.right}/${round.all})</span>` : "")
     + `<span><b>${items.length}</b> ${WHAT[smode][0]} in the lessons picked</span>`;
 }
@@ -924,7 +1187,8 @@ document.addEventListener("click", e => {  // a slide in a lecture panel: big; a
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#lightbox").classList.contains("hidden")) { e.preventDefault(); e.stopImmediatePropagation(); $("#lightbox").classList.add("hidden"); } }, true);
 const pauseInline = () => document.querySelectorAll("main video").forEach(v => v.pause());
 function drawFlash() {
-  drawStats();
+  saveRound();
+  drawStats(); drawFocusBar();
   const f = $("#flash");
   $("#qfmtbox").classList.toggle("hidden", smode !== "mc" || !SERVER);
   document.querySelectorAll("#smode [data-smode]").forEach(b => b.setAttribute("aria-pressed", b.dataset.smode === smode));
@@ -937,17 +1201,19 @@ function drawFlash() {
   if (look >= 0) return drawEarlier(f);
   if (!current) {
     const total = pool().length;
-    f.innerHTML = `<p class="empty-state">${total ? "Nothing due right now. 🎉" : "Pick lessons with " + WHAT[smode][0] + " above."}</p>
+    const done = hist.length && !queue.length;
+    f.innerHTML = `<p class="empty-state">${done ? `Round done: ${answered} answered${smode === "mc" && round.all ? `, ${Math.round(100 * round.right / round.all)}% right` : ""}. 🎉`
+      : total ? "Nothing matches this setup right now." : "Pick lessons with " + WHAT[smode][0] + " above."}</p>
       ${total ? `<div class="row" style="justify-content:center"><button class="btn" id="practice">Practice all ${total} anyway</button></div>` : ""}
       ${hist.length ? `<div class="tools" style="justify-content:center"><button class="btn" data-st="back">← Back <kbd>←</kbd></button></div>` : ""}`;
     const pr = $("#practice");
-    if (pr) pr.onclick = () => { queue = Study.arrange(pool(), {}, sorder); next(); };
+    if (pr) pr.onclick = () => { buildQueue({ which: "all" }); next(); };
     return;
   }
   const c = current;
   const tools = `<div class="tools"><button class="btn" data-st="back" ${hist.length ? "" : "disabled"} title="The one before (←)">← Back</button>
       <button class="btn" data-st="skip" title="To the end of this round, not graded (→)">Skip →</button>
-      <button class="btn del" data-st="del" title="Don't ask this one any more (⌫); undo, or bring it back from the list below">Delete</button></div>`;
+      <button class="btn del" data-st="del" title="Don't ask this one any more (⌫); undo, or bring it back from the list below">Delete</button><button class="btn fgo" data-st="focus" title="Go on with this round in the focus view">⤢ Focus view</button></div>`;
   const head = headHtml(c);
   const more = `<span class="muted small" style="margin-left:auto">${queue.length} more in this round</span>`;
   if (smode === "mc") {
@@ -959,6 +1225,7 @@ function drawFlash() {
       + (ans.checked ? explainHtml(c, ans) + peekHtml(c.lesson, refT ?? c.t) : "");
     f.querySelectorAll("[data-opt]").forEach(b => b.onclick = () => pickOpt(+b.dataset.opt));
     f.querySelectorAll("[data-tf]").forEach(b => b.onclick = () => setTF(+b.dataset.tf, b.dataset.v === "1"));
+    f.querySelectorAll(".slot.filled[data-slot]").forEach(b => b.onclick = () => { if (!ans.checked) { Study.unplace(ans, +b.dataset.slot); drawFlash(); } });
     const n = $("#nextq"); if (n) n.onclick = next;
     const ch = $("#checkq"); if (ch) ch.onclick = check;
     const pk = f.querySelector(".peek"); if (pk) playAt(pk, refT ?? c.t, false);  // ready at the moment, not playing
@@ -978,7 +1245,7 @@ function headHtml(c) {
   const p = progress[c.id];
   return `<div class="from">${lt(c.lesson)}<span>${esc(L(c.lesson).title)}</span>${c.kind && smode === "cards" ? `<span class="muted">· ${esc(c.kind)}</span>` : ""}${srcTag(c)}
       ${Study.boxes(p)}</div>
-    <div class="fq">${esc(c.q)}</div>${smode === "mc" ? `<div class="muted small" style="margin:-4px 0 8px">${Study.FORMATS[Study.format(c)]}</div>` : ""}`;
+    <div class="fq">${esc(c.q)}</div>${smode === "mc" ? `<div style="margin:-6px 0 12px; display:flex; gap:6px; flex-wrap:wrap"><span class="fchip">${Study.SHORT[Study.format(c)]}</span>${c.topic ? `<span class="fchip topic" title="Written on this topic">${esc(c.topic)}</span>` : ""}</div>` : ""}`;
 }
 // one answered earlier this round, read only: the answer, how it went, the lecture's moment
 function drawEarlier(f) {
@@ -989,7 +1256,7 @@ function drawEarlier(f) {
       <span class="was">earlier: ${look + 1} of ${hist.length} answered this round</span></div>
     <div class="tools"><button class="btn" data-st="back" ${look > 0 ? "" : "disabled"}>← Back</button>
       <button class="btn" data-st="fwd">Forward →</button>
-      <button class="btn del" data-st="del" title="Don't ask this one any more (⌫)">Delete</button></div>`
+      <button class="btn del" data-st="del" title="Don't ask this one any more (⌫)">Delete</button><button class="btn fgo" data-st="focus" title="Go on with this round in the focus view">⤢ Focus view</button></div>`
     + explainHtml(c, e.ans) + peekHtml(c.lesson, refT ?? c.t);
   const pk = f.querySelector(".peek"); if (pk) playAt(pk, refT ?? c.t, false);
 }
@@ -1032,9 +1299,27 @@ $("#flash").addEventListener("click", e => {
   else if (act === "current") toCurrent();
   else if (act === "skip") skip();
   else if (act === "del") { const c = look >= 0 ? hist[look].c : current; if (c) removeItem(c); }
+  else if (act === "cont") next();  // (the break is noted: next() goes on)
+  else if (act === "focus") setFocus(true);
+  else if (act === "stop") { queue = []; current = null; setFocus(false); }
+});
+// put in order: drag a step into a place, or back to the steps
+$("#flash").addEventListener("dragstart", e => { const d = e.target.closest("[data-drag]"); if (d && current && !ans.checked) e.dataTransfer.setData("text/plain", d.dataset.drag); });
+$("#flash").addEventListener("dragover", e => { const t = e.target.closest(".slot, .chips"); if (t && current && !ans.checked) { e.preventDefault(); t.classList.add("drop"); } });
+$("#flash").addEventListener("dragleave", e => { const t = e.target.closest(".slot"); if (t) t.classList.remove("drop"); });
+$("#flash").addEventListener("drop", e => {
+  const t = e.target.closest(".slot, .chips"), k = +e.dataTransfer.getData("text/plain");
+  if (!t || !current || ans.checked || Number.isNaN(k)) return;
+  e.preventDefault();
+  if (t.classList.contains("chips")) { const at = ans.slots.indexOf(k); if (at >= 0) Study.unplace(ans, at); }
+  else Study.place(current, ans, k, +t.dataset.slot);
+  drawFlash();
 });
 document.addEventListener("keydown", e => {
   if (tab !== "study" || view !== "overview" || !Study.plainKey(e)) return;
+  if (!$("#lightbox").classList.contains("hidden")) return;
+  if (pausing()) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#flash [data-st=cont]").click(); } else if (e.key === "Escape") setFocus(false); return; }
+  if (e.key === "Escape" && look < 0 && document.body.classList.contains("focusing")) { e.preventDefault(); return setFocus(false); }
   if (look >= 0) {  // looking at an earlier one
     if (e.key === "ArrowLeft") { e.preventDefault(); back(); }
     else if (e.key === "ArrowRight") { e.preventDefault(); forward(); }
@@ -1047,7 +1332,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "ArrowRight") { e.preventDefault(); return skip(); }
   if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); return removeItem(current); }
   if (smode === "mc") {
-    if (!ans.checked && /^[1-4]$/.test(e.key)) { e.preventDefault(); pickOpt(+e.key - 1); }
+    if (!ans.checked && /^[1-6]$/.test(e.key)) { e.preventDefault(); pickOpt(+e.key - 1); }
     else if (!ans.checked && e.key === "Enter") { e.preventDefault(); check(); }
     else if (ans.checked && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); next(); }
     return;
@@ -1056,9 +1341,14 @@ document.addEventListener("keydown", e => {
   else if (revealed && e.key === "1") grade(false);
   else if (revealed && e.key === "2") grade(true);
 });
+// the job writing a lesson's cards or questions (not the "more on a topic" ones): the running one first
+function jobFor(name, kind) {
+  const js = Object.entries(jobs || {}).filter(([k]) => k.startsWith(name + ":" + kind) && !k.endsWith(":more")).map(([, v]) => v);
+  return js.find(j => j.state === "running") || js.find(j => j.state === "failed") || js[0];
+}
 function drawPick() {
   $("#lpick").innerHTML = C.lessons.map((l, i) => {
-    const job = jobs[l.name + ":" + SKIND[smode]], n = count(l), stale = smode === "mc" ? l.quiz_stale : l.study_stale;
+    const job = jobFor(l.name, SKIND[smode]), n = count(l), stale = smode === "mc" ? l.quiz_stale : l.study_stale;
     const gen = !SERVER ? "" : job && job.state === "running" ? `<span class="gen">writing… (${esc(job.provider || "")})</span>`
       : job && job.state === "failed" ? `<button class="gen fail" data-gen="${esc(l.name)}" title="${esc(job.error)}">failed, retry</button>`
       : !n ? `<button class="gen" data-gen="${esc(l.name)}">${WHAT[smode][1]}</button>`
@@ -1105,7 +1395,7 @@ async function poll() {
       await new Promise(r => setTimeout(r, 3000));
       const before = JSON.stringify(jobs);
       jobs = (await api("GET", "/api/course/jobs")).jobs;
-      if (JSON.stringify(jobs) !== before) await reload();
+      if (JSON.stringify(jobs) !== before) { await reload(); drawMore(); drawPick(); }
     }
   } catch (e) {} finally { polling = false; }
 }
@@ -1142,7 +1432,45 @@ $("#qlist").addEventListener("click", e => {
   const c = picks().find(x => x.id === b.dataset.restore);
   if (c) { restoreItem(c); toast(smode === "mc" ? "Question back" : "Card back"); }
 });
-function drawStudy() { drawPick(); drawQList(); if (!current) { buildQueue(); next(); } else drawFlash(); }
+function drawStudy() {
+  drawOver(); drawPick(); drawSetup(); drawMore(); drawQList();
+  if (!current && !pausing()) { buildQueue(); next(); } else if (pausing()) drawPause(); else drawFlash();
+}
+/* ---- more questions on a topic: written by a model and added to the lesson's set ---- */
+function drawMore() {
+  $("#smore").classList.toggle("hidden", !SERVER);
+  const sel = $("#mlesson"), keep = sel.value;
+  sel.innerHTML = C.lessons.map((l, i) => `<option value="${esc(l.name)}">L${i + 1} · ${esc(l.title)}</option>`).join("");
+  if (keep) sel.value = keep; else { const first = [...picked].sort((a, b) => a - b)[0]; if (first !== undefined) sel.value = C.lessons[first].name; }
+  const more = Object.entries(jobs || {}).filter(([k]) => k.endsWith(":more")).map(([, j]) => j);
+  $("#smorejobs").innerHTML = more.map(j => `<div>${j.state === "running" ? "⏳ writing" : j.state === "done" ? `✔ ${j.n} added` : j.state === "cancelled" ? "stopped" : "✘ failed"}
+    · ${esc(j.topic)} · ${esc(j.lesson)} (${j.kind === "quiz" ? Study.SHORT[j.format] || j.format : "flash cards"})
+    ${j.state === "running" ? `<button class="btn" data-cancel="${esc(j.id)}">Cancel</button>` : j.state === "failed" ? `<span class="muted">${esc(j.error || "")}</span>` : ""}</div>`).join("");
+}
+$("#smorejobs").addEventListener("click", async e => {
+  const b = e.target.closest("[data-cancel]"); if (!b) return;
+  try { await api("POST", "/api/ask/cancel", { id: b.dataset.cancel }); toast("Stopping…"); } catch (err) { toast(err.message); }
+});
+async function moreWrite(confirmed) {
+  const [kind, format] = $("#mkind").value.split(":"), topic = $("#mtopic").value.trim();
+  if (!topic) return;
+  const body = { lesson: $("#mlesson").value, kind, topic, n: +$("#mn").value, confirm_online: confirmed };
+  if (format) body.format = format;
+  try {
+    const r = await api("POST", "/api/course/study", body);
+    if (r.needs_confirm) {
+      const cost = r.cost_usd != null ? ` about $${r.cost_usd.toFixed(2)},` : "";
+      $("#genask").innerHTML = `Write ${body.n} more on “${esc(topic)}” with ${esc(r.label)} <span class="tag on">online</span>?${cost} only the lesson's text (and the course's case background) is sent.
+        <button class="btn primary" id="genyes">Write them</button> <button class="btn" id="genno">Cancel</button>`;
+      $("#genask").classList.remove("hidden");
+      $("#genyes").onclick = () => { $("#genask").classList.add("hidden"); moreWrite(true); };
+      $("#genno").onclick = () => $("#genask").classList.add("hidden");
+      return;
+    }
+    jobs = r.jobs; drawMore(); poll(); toast("Writing them… they appear here when ready");
+  } catch (e) { toast("Couldn't write them: " + e.message); }
+}
+$("#smoreform").addEventListener("submit", e => { e.preventDefault(); moreWrite(false); });
 $("#anki").onclick = () => {
   const rows = pool().map(c => Study.anki(c, `${slug(C.title).replace(/ /g, "_")}::L${c.lesson + 1}`));
   download(`${slug(C.title)} ${WHAT[smode][2]}.txt`, [...Study.ankiHeader(smode === "mc", true), ...rows].join("\n"), "text/plain");

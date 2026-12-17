@@ -26,7 +26,7 @@ DEFAULTS = {
     "study_provider": "claude-code",  # who writes flash cards and questions ("" = like ai_provider)
     "study_model": "sonnet",  # flash cards; empty = the provider's default
     "quiz_model": "opus",  # multiple-choice questions (wrong options that sound right need the stronger model)
-    "quiz_format": "multi",  # multiple-choice questions: multi (mixed: one or more of 4 correct) | single (exactly one) | kprim (true/false each)
+    "quiz_format": "multi",  # multiple-choice questions: multi (mixed: one or more of 4 correct) | single (exactly one) | kprim (true/false each) | order (put 3-6 steps in order)
     "ask_provider": "auto",
     "ask_model": "",  # empty = the provider's default (or the first loaded local model)
     "local_llm_url": "auto",  # auto = LM Studio, then Ollama; or an OpenAI-compatible base URL
@@ -42,7 +42,7 @@ CHOICES = {
     "speakers": ("lecture", "discussion", "off"),
     "transcript_view": ("paragraphs", "blocks"),
     "ai_provider": ("auto", "local", "claude", "claude-code"),
-    "quiz_format": ("multi", "single", "kprim"),
+    "quiz_format": ("multi", "single", "kprim", "order"),
     "study_provider": ("", "auto", "local", "claude", "claude-code"),
     "ask_provider": ("auto", "local", "claude", "claude-code"),
     "allow_online": ("off", "ask", "on"),

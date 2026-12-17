@@ -187,11 +187,11 @@ def test_lesson_study_tab(course_dir, monkeypatch):
     monkeypatch.setattr("afterclass.ai.registry.pick", lambda name: fake)
     try:
         r = json.loads(call(base + "/api/study")[1])
-        assert r["cards"] == [] and r["quiz"] == [] and r["jobs"] == {"cards": None, "quiz": None}
+        assert r["cards"] == [] and r["quiz"] == [] and r["jobs"] == {}
         r = json.loads(call(base + "/api/study", "POST", {})[1])  # an offline model: no confirmation needed
         for _ in range(50):
             r = json.loads(call(base + "/api/study")[1])
-            if r["jobs"]["cards"] and r["jobs"]["cards"]["state"] != "running":
+            if r["jobs"].get("cards") and r["jobs"]["cards"]["state"] != "running":
                 break
             threading.Event().wait(0.05)
         assert r["jobs"]["cards"]["state"] == "done" and len(r["cards"]) == 4 and not r["stale"]["cards"]
@@ -444,7 +444,7 @@ const items = [{{id: "a"}}, {{id: "b"}}, {{id: "c"}}];
 const progress = {{b: {{box: 1, due: 0, n: 1}}}}, round = [];
 assert.deepStrictEqual(S.queue(items, progress, 10).map(c => c.id), ["b", "a", "c"]);  // due first, then new
 S.grade(progress, round, items[0], true, 0);
-assert.deepStrictEqual(progress.a, {{box: 1, due: 86400000 - 3600000, n: 1}});
+assert.deepStrictEqual(progress.a, {{box: 1, due: 86400000 - 3600000, n: 1, w: 0, r: 1, s: 1, f: 1, f2: 1, last: 0}});
 S.grade(progress, round, items[1], false, 0);
 assert.strictEqual(progress.b.box, 0); assert.strictEqual(round[0].id, "b");  // missed: again in this round
 assert.deepStrictEqual(S.counts(items, progress, 1), {{due: 1, fresh: 1, known: 0, all: 3}});
@@ -463,6 +463,34 @@ a.checked = true; assert.ok(S.html(k, a).includes("✔ Right"));
 assert.strictEqual(S.solution(q("multi", [1])), "A) w\\nB) x ✔\\nC) y\\nD) z");
 assert.strictEqual(S.anki({{q: "Q", a: "A\\tB"}}), "Q\\tA B");
 assert.ok(!S.plainKey({{target: {{closest: () => ({{}})}}}}) && S.plainKey({{target: null}}));
+// history: worked out from older progress where it is certain
+assert.deepStrictEqual([S.hist({{box: 1, n: 1}}).f, S.hist({{box: 0, n: 1}}).w, S.hist({{box: 1, n: 2}}).f2, S.hist({{box: 0, n: 2}}).f2], [1, 1, 1, 0]);
+assert.strictEqual(S.hist({{box: 5, n: 9}}).f, undefined);
+// missed twice: back after 2 items, and shorter breaks until right twice in a row
+const r2 = ["x", "y", "z"].map(id => ({{id}})), pr = {{}}, it = {{id: "m"}};
+S.grade(pr, r2, it, false, 0); S.grade(pr, r2, it, false, 0);
+assert.strictEqual(pr.m.w, 2); assert.strictEqual(r2.indexOf(it), 2);
+S.grade(pr, [], it, true, 0); assert.strictEqual(pr.m.due, 86400000 - 3600000);
+S.grade(pr, [], it, true, 0); assert.strictEqual(pr.m.due, 3 * 86400000 - 3600000);
+// choosing a round
+const P = {{a: {{box: 1, n: 1, due: 0}}, b: {{box: 0, n: 1, due: 0}}, c: {{box: 1, n: 2, due: 0, w: 2, r: 1}}}};
+const its = ["a", "b", "c", "d"].map((id, i) => ({{id, t: i, lesson: 0, format: i ? "single" : "order", options: ["1", "2", "3"]}}));
+assert.deepStrictEqual(S.select(its, P, {{which: "wrong", minWrong: 2}}).map(c => c.id), ["c"]);
+assert.deepStrictEqual(S.select(its, P, {{which: "first"}}).map(c => c.id), ["a"]);
+assert.deepStrictEqual(S.select(its, P, {{which: "new"}}).map(c => c.id), ["d"]);
+assert.deepStrictEqual(S.select(its, P, {{which: "all", formats: ["order"]}}).map(c => c.id), ["a"]);
+assert.deepStrictEqual(S.select(its, P, {{}}).map(c => c.id), ["c", "b", "a", "d"]);  // weakest first, then new
+assert.strictEqual(S.select(its, P, {{which: "all", size: 2}}).length, 2);
+assert.deepStrictEqual(S.stats(its, P, 1), {{all: 4, fresh: 1, answered: 3, due: 3, known: 0, first: 1, wrong1: 1, wrong2: 1, open: 1}});
+// ordering questions: shown shuffled, placed by clicks, exact order is right
+const o = S.shuffled({{format: "order", q: "Q", options: ["s1", "s2", "s3", "s4"], answers: [0, 1, 2, 3]}});
+assert.notDeepStrictEqual(o.options, ["s1", "s2", "s3", "s4"]);
+let oa = S.blank();
+[...o.answers].reverse().forEach(k => S.pick(o, oa, k)); assert.ok(S.ready(o, oa) && !S.right(o, oa));
+S.unplace(oa, 0); assert.ok(!S.ready(o, oa));
+oa = S.blank(); o.answers.forEach(k => S.pick(o, oa, k)); assert.ok(S.right(o, oa));
+oa.checked = true; assert.ok(S.html(o, oa).includes("✔ Right"));
+assert.strictEqual(S.solution(o), "1. s1\\n2. s2\\n3. s3\\n4. s4");
 console.log("ok");
 """)
     r = subprocess.run(["node", str(test)], capture_output=True, text=True, check=False)
@@ -519,5 +547,64 @@ def test_explain_from_the_course(course_dir, monkeypatch):
                             {"lesson": folder.name, "kind": "cards", "id": card["id"], "given": {"thought": "no idea"}})[1])
         assert r["answer"] == "It means…" and r["main_time"] is None and r["in_lesson"] is False
         assert f"Question: {card['q']}" in fake.prompts[-1] and "What the student thought: no idea" in fake.prompts[-1]
+    finally:
+        server.stop(httpd)
+
+
+def test_order_questions_and_more_on_a_topic(course_dir):
+    folder = course_dir / "Module 2.afterclass"
+    study.run(folder, Fake(quiz_reply()), "m", "quiz")
+    order = [{"question": "Put the stages in order", "steps": ["Plan", "Collect", "Process", "Analyse"], "explanation": "Loop.", "card": 1},
+             {"question": "Too short", "steps": ["a", "b"], "explanation": "", "card": 1},
+             {"question": "Twice", "steps": ["a", "a", "b"], "explanation": "", "card": 1}]
+    (course_dir / ".afterclass-course").mkdir()
+    (course_dir / ".afterclass-course" / "context.md").write_text("ACME is a defence supplier.")
+    fake = Fake({"questions": order})
+    items, _ = study.run(folder, fake, "m", "quiz", "order", topic="the lifecycle, ACME examples", n=5)
+    assert len(items) == 1 and items[0]["options"] == ["Plan", "Collect", "Process", "Analyse"]  # kept in order, not shuffled
+    assert items[0]["answers"] == [0, 1, 2, 3] and items[0]["topic"] == "the lifecycle, ACME examples" and items[0]["added"]
+    assert "FOCUS: write every item about this topic only: the lifecycle" in fake.prompts[0]
+    assert "ACME is a defence supplier." in fake.prompts[0] and "5" in fake.prompts[0]
+    quiz = study.quiz_for(folder)
+    assert [x["format"] for x in quiz].count("single") == 4 and quiz[-1]["topic"]  # added, nothing replaced
+    # the same question again is kept once
+    study.run(folder, Fake({"questions": order[:1]}), "m", "quiz", "order", topic="again")
+    assert [x["format"] for x in study.quiz_for(folder)].count("order") == 1
+    # without a topic there is no case background in the prompt
+    fake = Fake(quiz_reply())
+    study.run(folder, fake, "m", "quiz")
+    assert "ACME" not in fake.prompts[0]
+    # rewriting the order format keeps the one added on a topic
+    new = [{"question": f"Other order {i}", "steps": [f"x{i}", f"y{i}", f"z{i}"], "explanation": "", "card": 1} for i in range(4)]
+    study.run(folder, Fake({"questions": new}), "m", "quiz", "order")
+    assert sorted(x["q"] for x in study.quiz_for(folder) if x["format"] == "order") == [f"Other order {i}" for i in range(4)] + ["Put the stages in order"]
+
+
+def test_progress_history_fields(course_dir):
+    a = "0123456789ab"
+    out = study.clean_progress({a: {"box": 1, "due": 5, "n": 3, "w": 2, "r": 1, "f": 0, "f2": 7, "s": 1, "last": 9, "x": 1},
+                                "b": {"box": 1, "due": 1, "n": 1}})
+    assert out == {a: {"box": 1, "due": 5.0, "n": 3, "w": 2, "r": 1, "f": 0, "f2": 1, "s": 1, "last": 9.0}}
+    assert study.clean_progress({a: {"box": 0, "due": 0, "n": 1, "w": True}})[a] == {"box": 0, "due": 0.0, "n": 1}
+
+
+def test_course_more_questions_job(course_dir, monkeypatch):
+    fake = Fake({"questions": [{"question": "Order these", "steps": ["one", "two", "three"], "explanation": "", "card": 1}]})
+    monkeypatch.setattr("afterclass.ai.registry.pick", lambda name: fake)
+    httpd = server.make_server(course_dir, 0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        r = json.loads(call(base + "/api/course/study", "POST", {"lesson": "Module 2.afterclass", "kind": "quiz", "format": "order",
+                                                                 "topic": "steps", "n": 3})[1])
+        assert "Module 2.afterclass:quiz:order:more" in r["jobs"]
+        for _ in range(100):
+            jobs = json.loads(call(base + "/api/course/jobs")[1])["jobs"]
+            j = jobs["Module 2.afterclass:quiz:order:more"]
+            if j["state"] != "running":
+                break
+            threading.Event().wait(0.05)
+        assert j["state"] == "done" and j["topic"] == "steps" and j["format"] == "order"
+        assert [x["format"] for x in study.quiz_for(course_dir / "Module 2.afterclass")] == ["order"]
     finally:
         server.stop(httpd)

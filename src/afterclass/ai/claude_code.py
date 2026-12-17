@@ -55,7 +55,7 @@ class ClaudeCodeProvider(Provider):
         raise AfterclassError(f"Claude Code did not return a result: {last}")
 
 
-def _run(cmd, prompt, timeout=1800):
+def _run(cmd, prompt, timeout=900):  # a stuck `claude -p` (it happens) fails after 15 min instead of 30
     """subprocess.run, but the Ask box's Stop kills the `claude` process."""
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as proc:
         with cancel.abortable(proc.kill):

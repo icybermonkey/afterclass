@@ -328,7 +328,12 @@ def course_lesson(app, body):
 def study_payload(app, body):
     """Course page: study cards for one of its lessons (see start_study)."""
     L = course_lesson(app, body)
-    return start_study(app, L["folder"], L["lesson"], body, after=app.course.write_page)
+    def after():
+        from .steps.render import refresh
+
+        refresh(L["folder"])  # the lesson's own page shows them too
+        app.course.write_page()
+    return start_study(app, L["folder"], L["lesson"], body, after=after)
 
 
 def lesson_study(app):
@@ -338,7 +343,7 @@ def lesson_study(app):
     lesson, name = app.lesson(), app.folder.name
     return {"cards": study.cards_for(app.folder), "quiz": study.quiz_for(app.folder),
             "progress": study.load_progress(app.folder),
-            "jobs": {k: app.jobs.get(f"{name}:{k}") for k in ("cards", "quiz")},
+            "jobs": {k.split(":", 1)[1]: v for k, v in app.jobs.items() if k.startswith(name + ":")},
             "stale": {k: study.stale(app.folder, lesson, k) for k in ("cards", "quiz")}}
 
 
@@ -355,7 +360,14 @@ def start_study(app, folder, lesson, body, after=None):
     fmt = body.get("format") or config.load()["quiz_format"]
     if fmt not in study.QUIZ_FORMATS:
         raise ValueError(f"format must be one of {', '.join(study.QUIZ_FORMATS)}")
-    L = {"name": f"{folder.name}:{kind}", "folder": folder, "lesson": lesson}
+    topic = str(body.get("topic") or "").strip()[:500]
+    try:
+        n = min(max(int(body.get("n") or 8), 1), 30)
+    except (TypeError, ValueError):
+        n = 8
+    # one job per lesson, kind and format (more on a topic is its own job), so formats can be written side by side
+    key = f"{folder.name}:{kind}" + (f":{fmt}" if kind == "quiz" else "") + (":more" if topic else "")
+    L = {"name": key, "folder": folder, "lesson": lesson}
     provider, model = study.choose(config.load(), kind)
     if is_online(provider) and not body.get("confirm_online"):
         est = study.estimate(provider, L["lesson"], model, kind, fmt)
@@ -364,14 +376,20 @@ def start_study(app, folder, lesson, body, after=None):
     with app.lock:
         if app.jobs.get(L["name"], {}).get("state") == "running":
             return {"jobs": app.jobs}
-        app.jobs[L["name"]] = {"state": "running", "provider": provider.label}
+        app.jobs[L["name"]] = {"state": "running", "provider": provider.label, "kind": kind, "format": fmt,
+                               "topic": topic, "lesson": folder.name, "id": "study:" + key}
+    info = {k: app.jobs[L["name"]][k] for k in ("kind", "format", "topic", "lesson", "id")}
 
     def work():
+        from .ai import cancel
         try:
-            cards, _ = study.run(L["folder"], provider, model, kind, fmt)
-            job = {"state": "done", "n": len(cards)}
+            with cancel.asking(info["id"]):  # its Cancel button: POST /api/ask/cancel {id}
+                cards, _ = study.run(L["folder"], provider, model, kind, fmt, topic, n)
+            job = {"state": "done", "n": len(cards), **info}
+        except cancel.Cancelled:
+            job = {"state": "cancelled", **info}
         except Exception as e:  # reported on the page
-            job = {"state": "failed", "error": str(e)[:300]}
+            job = {"state": "failed", "error": str(e)[:300], **info}
         if after and job["state"] == "done":
             try:
                 after()  # before "done": the page reloads what this wrote

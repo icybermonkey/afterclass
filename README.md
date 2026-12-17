@@ -167,33 +167,58 @@ same buttons for each lesson. It takes a few minutes per lesson; you can keep re
 afterclass study Module/AfterClass                         # flash cards for every lesson that has none yet
 afterclass study Module/AfterClass --quiz                  # multiple-choice questions
 afterclass study Module/AfterClass --quiz --cards          # both
-afterclass study Module/AfterClass --quiz --format single  # pick the question format
+afterclass study Module/AfterClass --quiz --format single  # pick the question format (single|multi|kprim|order)
 afterclass study "Module/AfterClass/Lesson 3.afterclass" --redo   # write new ones for one lesson
+afterclass study "Module/AfterClass/Lesson 3.afterclass" --quiz --format order \
+    --topic "the Cyber Kill Chain, with examples from the case company" -n 8   # more on one topic, added
 ```
 
 - **The slides come first.** Most cards and questions test what is on the slides (tagged 📄), the rest what was
   only said (🎙). Each comes with the lecture's explanation and points at the moment it is said, not just when
   the slide comes up.
-- **Question formats**: *mixed* (one or more of 4 options correct, the default), *exactly one correct*, or
-  *true/false for each of 4 statements* (K-prim). Pick one under **New questions** before writing, or set the
-  default in Settings. A lesson can have all three.
+- **Question formats**: *mixed* (one or more of 4 options correct, the default), *exactly one correct*,
+  *true/false for each of 4 statements* (K-prim), or *put in order* (3–6 steps into numbered places; only for real
+  sequences). Pick one under **New questions** before writing, or set the default in Settings. A lesson can have
+  all four.
+- **More on one topic**: in a course, **＋ More questions on a topic** (or `--topic` in the Terminal) writes n more
+  cards or questions about what you type, e.g. "the Cyber Kill Chain, with examples from ACME", and **adds** them
+  to the set (nothing is replaced). They are tagged with the topic, so you can practise just them. If the course
+  has a case company, put its description in `<course>/.afterclass-course/context.md`; it goes into these prompts.
 - **Who writes them**: Settings → the study provider and a model each for cards and questions (by default your
   Claude Code subscription, Sonnet for cards and Opus for questions, because wrong options that sound right need
   the stronger model). Only text is sent, never the video. A local model works too.
 - **The lesson changed** (transcribed again, or a new deck that changed the slide text)? The button says **Rewrite (the lesson changed)**;
   `--redo` does the same from the Terminal.
 
+**Choosing what to practise.** Above the cards you set up a round:
+
+- **Practise**: flash cards, or questions with the formats ticked (one answer / one or more / true-false / order).
+- **Which**: *Recommended* (what is due, and new ones), *only new*, *wrong at least once / 2+ times / 3+ times*,
+  *right the first time*, *right by the second try*, *known well*, or *all*. Optionally just one topic.
+- **How**: *Weighted* puts the ones you missed most first; *Unweighted* is a fresh run, as if you started over
+  (your progress is still recorded). By lesson or mixed, and a round of 10, 20, 30, 50 or all.
+- **Start** opens the **focus view**: one card in the whole window, larger text (A−/A+), a progress bar, a short
+  break card every 25, and `Esc` to leave.
+- **⤢ Focus view** (under the card) takes the round you are in into the focus view, without starting a new one.
+- **↺ Continue last round** (next to Start) goes on with the round you left, where you stopped, also after a
+  reload or restart. A new round only replaces it once you answer something in it.
+
+In a course, a table on top shows each lesson × format: answered, right the first time, wrong once, wrong 2+.
+Click a cell to practise exactly those, or **Practise my mistakes**.
+
 **Using them.** The Study tab shows how many are **due**, **new** and **known well**, and asks one at a time:
 
 - **Flash cards**: read the question, answer in your head, **Show answer** (`Space`), then **Again** (`1`) or
   **Knew it** (`2`).
 - **Multiple choice**: pick the options (click or `1`–`4`), **Check** (`Enter`), **Next** (`Enter`). With exactly one
-  correct, the first click answers. True/false: mark each statement, then Check. Your score for the round is shown
+  correct, the first click answers. True/false: mark each statement, then Check. Put in order: click a step (or press
+  its number) to fill the next place, click a place to take it back, or drag. Your score for the round is shown
   on top.
 - **After each answer** the moment of the lecture plays right there, with the slide and what was said, so you see
   where it comes from. In a course, **Open in lesson ↗** takes you there.
 - **Repetition** (Leitner boxes, the five dots on each card): what you know comes back after 1, 3, 7, 14 and 30
-  days; what you don't comes back a few cards later in the same round. When nothing is due, **Practice all anyway**.
+  days; what you don't comes back a few cards later in the same round, and the more often you missed it, the
+  sooner. An item missed twice or more comes back on shorter intervals until you get it right twice in a row.
 - In a course, tick the lessons to study (just this week's, or all of them before the exam), and pick the order:
   **By lesson** goes through them one after the other, in the order of each lecture; **Mixed** shuffles all
   ticked lessons together. Either way, what is due comes before what is new.
@@ -283,7 +308,7 @@ afterclass install-app       AfterClass.app in /Applications (opens `afterclass 
 afterclass enrich <folder> [--ai PROVIDER]   AI extras for a lesson you already built (only the AI step runs)
 afterclass open <folder>     the page with notes saved in the folder, Ask and settings (local server, this Mac only)
 afterclass course <folder>   the course page for a folder of lessons: search, Ask, dictionary, study cards, notes
-afterclass study <folder> [--quiz [--format single|multi|kprim]] [--ai PROVIDER] [--redo]   study cards (or multiple-choice questions) for a lesson, or every lesson of a course
+afterclass study <folder> [--quiz [--format single|multi|kprim|order]] [--topic T [-n N]] [--ai PROVIDER] [--redo]   study cards (or multiple-choice questions) for a lesson, or every lesson of a course
 afterclass settings          global settings in the browser
 afterclass setup ai          guided local AI setup
 afterclass auth set|status|remove claude    Claude API key in the macOS Keychain
