@@ -217,6 +217,20 @@ def item_text(item, given):
     given = given or {}
     chosen = {str(x) for x in given.get("chosen") or []}
     marked = {str(k): v for k, v in (given.get("tf") or {}).items() if isinstance(v, bool)}
+    if fmt == "order":  # put the steps in order: the right order, and the student's
+        placed = [str(x) for x in given.get("order") or []]
+        lines = ["ORDERING QUESTION (put the steps in the right order)", f"Question: {item['q']}", "Correct order:"]
+        lines += [f"{k + 1}. {o}" for k, o in enumerate(item["options"])]
+        lines.append("The student's order:")
+        wrong = 0
+        for k, o in enumerate(placed):
+            ok = k < len(item["options"]) and item["options"][k] == o
+            wrong += not ok
+            lines.append(f"{k + 1}. {o}{'' if ok else ' (MISTAKE: wrong place)'}")
+        lines.append(f"{wrong} step(s) in the wrong place." if wrong else "The student's order is correct.")
+        if item.get("why"):
+            lines.append(f"Stored explanation: {item['why']}")
+        return "\n".join(lines)
     kind = {"single": "exactly one option is correct", "multi": "one or more options are correct",
             "kprim": "each statement is true or false"}.get(fmt, "")
     lines = [f"MULTIPLE-CHOICE QUESTION ({kind})", f"Question: {item['q']}"]

@@ -103,6 +103,19 @@ class MultiQuizResult(_Strict):
     questions: list[MultiQuizQuestion]
 
 
+class OrderQuestion(_Strict):
+    question: str = Field(description="what to put in order, e.g. 'Put the stages of X in order'")
+    steps: list[str] = Field(description="3-6 steps IN THE CORRECT ORDER, plain text without numbers")
+    explanation: str = Field(description="1-3 sentences why this is the order, as the lecture says it")
+    card: int = Field(description="id of the card where the lecture covers it")
+    source: str = Field("slide", description="slide: tests something on a slide | lecture: only said, not on a slide")
+    quote: str = Field("", description="3-12 words copied exactly from that card's SLIDE or SPEECH, where it is covered")
+
+
+class OrderResult(_Strict):
+    questions: list[OrderQuestion]
+
+
 def json_schema(model=None):
     """A model (default AiResult) as a self-contained JSON schema ($refs inlined, no titles)."""
     schema = (model or AiResult).model_json_schema()

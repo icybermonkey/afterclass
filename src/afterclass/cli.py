@@ -336,7 +336,9 @@ def study_main(argv):
     p.add_argument("--redo", action="store_true", help="write new ones even if a lesson has some")
     p.add_argument("--quiz", action="store_true", help="multiple-choice questions (4 options; see --format)")
     p.add_argument("--cards", action="store_true", help="flash cards (the default; with --quiz: both)")
-    p.add_argument("--format", choices=("single", "multi", "kprim"), metavar="FORMAT",
+    p.add_argument("--topic", metavar="TEXT", help="write more on one topic (e.g. \"Cyber Kill Chain, examples from ACME\"), added to the set")
+    p.add_argument("-n", type=int, default=8, metavar="N", help="with --topic: how many (default 8)")
+    p.add_argument("--format", choices=("single", "multi", "kprim", "order"), metavar="FORMAT",
                    help="--quiz: multi (mixed: one or more of 4 correct), single (exactly one correct), kprim "
                         "(true/false for each of 4 statements); default from the settings: multi")
     a = p.parse_args(argv)
@@ -358,7 +360,7 @@ def study_main(argv):
     for f in (x.expanduser().resolve() for x in a.folders):
         if is_course(f):
             courses.append(f)
-            jobs += [(x, k) for x in lessons_in(f) for k in kinds if a.redo or study.load(x, k) is None]
+            jobs += [(x, k) for x in lessons_in(f) for k in kinds if a.redo or a.topic or study.load(x, k) is None]
         elif (f / "data" / "lesson.json").exists():
             jobs += [(f, k) for k in kinds]
         else:
@@ -384,7 +386,7 @@ def study_main(argv):
                 ui.info("skipped")
                 continue
         try:
-            items, meta = study.run(f, provider, model, kind, fmt)
+            items, meta = study.run(f, provider, model, kind, fmt, a.topic or "", a.n)
             ui.ok(f"{len(items)} {label[kind]} ({meta['input_tokens']:,} in / {meta['output_tokens']:,} out)")
             try:
                 render.refresh(f)  # the page embeds them (works from Finder too)
